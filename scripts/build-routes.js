@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { APP_NAME } from '../src/brand.js';
 
 const dist = new URL('../dist/', import.meta.url);
 const catalog = JSON.parse(await readFile(new URL('../qa/reference-catalog.json', import.meta.url), 'utf8'));
@@ -15,8 +16,8 @@ const routes = [
 
 await Promise.all(routes.map(async ([path, name]) => {
   const folder = new URL(path + '/', dist);
-  const title = escape(name + ' · JellyKit Community');
-  const description = escape(name + ' in your browser with JellyKit Community.');
+  const title = escape(name + ' · ' + APP_NAME);
+  const description = escape(name + ' in your browser with ' + APP_NAME + '.');
   await mkdir(folder, { recursive: true });
   await writeFile(new URL('index.html', folder), template
     .replace(/<title>.*?<\/title>/, () => '<title>' + title + '</title>')

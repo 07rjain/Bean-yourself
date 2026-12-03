@@ -32,8 +32,8 @@ button:disabled { opacity: .58; cursor: progress; }
 .sidebar { background: var(--sidebar); border-right: 2px solid var(--ink); display: flex; flex-direction: column; min-height: 0; z-index: 4; }
 .sidebar-brand, .bar { height: 56px; border-bottom: 2px solid var(--ink); flex: 0 0 56px; display: flex; align-items: center; }
 .sidebar-brand { padding: 0 14px; justify-content: space-between; gap: .5rem; }
-.brand { display: flex; align-items: center; gap: .6rem; font-weight: 950; letter-spacing: -.055em; }
-.brand img { width: 29px; }
+.brand { display: flex; align-items: center; gap: .5rem; min-width: 0; font-size: .82rem; font-weight: 900; line-height: 1.1; letter-spacing: -.035em; }
+.brand img { width: 29px; flex: 0 0 auto; }
 .sidebar-body { flex: 1; overflow: auto; padding: 12px 12px 10px; scrollbar-width: thin; }
 .sidebar-footer { border-top: 2px solid var(--ink); padding: 10px 12px; }
 .content { display: flex; flex-direction: column; min-height: 0; min-width: 0; }

@@ -1,4 +1,4 @@
-# Browser verification
+# JellyKit Community browser verification
 
 The reference was inspected in Chromium through the machine's shared browser. Its category pages list 546 distinct tool URLs. The inventory is in [reference-catalog.json](reference-catalog.json). The original JSON formatter, image converter, and PDF merger were exercised with synthetic files before implementation.
 
@@ -21,3 +21,17 @@ The reference was inspected in Chromium through the machine's shared browser. It
 - Open a CSV that contains commas inside quotes, an embedded newline, Unicode, a numeric zero, and an empty cell. Verify the table, profile, chart, and JSON export.
 
 [Fixtures and expected values](fixtures/README.md) are synthetic. This was a browser smoke and core-workflow check. Physical camera and microphone permissions, the OS screen picker, cross-browser codec support and full option-by-option parity remain unverified.
+
+## Branding release check
+
+The full catalog was rerun in Chromium for the JellyKit Community branding release. There were 537 passing engine checks plus nine passing interactive workspaces. The suite exercises one or more valid inputs per tool and includes real local fixture parsing, generated documents, and a same-origin HTTP request. The camera, microphone, and display stream encoders use synthetic media. The PDF and CSV workspaces also have separate upload and rendering checks.
+
+To repeat the engine checks, run `npm run dev` and execute the following from the browser console. Use an active browser tab so the browser runs media frame and audio timers at their usual rates.
+
+```js
+const { runBrowserSmoke } = await import('/qa/browser-smoke.js');
+const results = await runBrowserSmoke();
+console.table(results.filter(result => result.status !== 'pass'));
+```
+
+Rows marked `interactive` are checked by using the corresponding tool page. These are JSON Studio, JSON Formatter, Keyboard Tester, QR Scanner, World Clock, Countdown Timer, Stopwatch, Timer, and Pomodoro Timer.

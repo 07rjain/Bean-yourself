@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, Copy, FileJson, Upload, WandSparkles } from 'lucide-react';
+import { APP_NAME, APP_SLUG } from './brand.js';
 import { bytes } from './engines/common.js';
 
-const sample = { project: 'JellyKit Community', local: true, files: 3, tools: ['Images', 'PDF', 'Data'], items: [{ name: 'Picture', format: 'png' }, { name: 'Document', format: 'pdf' }] };
+const sample = { project: APP_NAME, local: true, files: 3, tools: ['Images', 'PDF', 'Data'], items: [{ name: 'Picture', format: 'png' }, { name: 'Document', format: 'pdf' }] };
 export function sortJson(value) {
   if (Array.isArray(value)) return value.map(sortJson);
   if (value !== null && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, sortJson(value[key])]));
@@ -83,7 +84,7 @@ export function JsonStudio({ incoming, remember, notify }) {
     const blob = new Blob([previewText], { type: ext === 'json' ? 'application/json' : 'text/plain' });
     const handle = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = handle; link.download = (tab === 'Schema' ? 'schema' : 'jellykit-data') + '.' + ext;
+    link.href = handle; link.download = (tab === 'Schema' ? 'schema' : APP_SLUG + '-data') + '.' + ext;
     link.click(); setTimeout(() => URL.revokeObjectURL(handle), 30000);
   }
   async function copy() {

@@ -23,7 +23,7 @@ export const b64 = value => {
 };
 export const fromB64 = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 export const lines = value => value.split(/\r?\n/);
-export const transform = (run, example = 'JellyKit processes files locally.', extras = []) => ({
+export const transform = (run, example = 'JellyKit Community processes files locally.', extras = []) => ({
   fields: [area('input', 'Input', example), ...extras],
   run: values => run(values.input, values),
 });

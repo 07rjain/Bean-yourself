@@ -1,7 +1,7 @@
 import { area, number, text, pick, flag, output, transform, lines } from './common.js';
 
-const sample = 'JellyKit reads your files locally.\n\nEdit a photo or format some JSON.\nEdit a photo or format some JSON.';
-const markdown = '# JellyKit notes\n\nEdit **images** and [read the guide](https://developer.mozilla.org/).\n\n## Sample data\n\n- JSON\n- CSV';
+const sample = 'JellyKit Community reads your files locally.\n\nEdit a photo or format some JSON.\nEdit a photo or format some JSON.';
+const markdown = '# JellyKit Community notes\n\nEdit **images** and [read the guide](https://developer.mozilla.org/).\n\n## Sample data\n\n- JSON\n- CSV';
 const words = value => value.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
 const parts = value => words(value.replace(/([\p{Ll}\d])([\p{Lu}])/gu, '$1 $2').replace(/([\p{Lu}])([\p{Lu}][\p{Ll}])/gu, '$1 $2'));
 const lower = value => value.toLocaleLowerCase();
@@ -75,11 +75,11 @@ function styled(value, style) {
   }).join('');
 }
 const fancyStyles = { 'bold-text-generator':'Bold', 'italic-text-generator':'Italic', 'cursive-text-generator':'Script', 'strikethrough-text':'Strikethrough', 'upside-down-text':'Upside down', 'small-caps-text':'Small caps', 'bubble-text':'Bubble' };
-const fancy = Object.fromEntries(Object.entries(fancyStyles).map(([slug, style]) => [slug, transform(value => styled(value, style), 'JellyKit 123')]));
+const fancy = Object.fromEntries(Object.entries(fancyStyles).map(([slug, style]) => [slug, transform(value => styled(value, style), 'JellyKit Community 123')]));
 const diff = (label, first) => transform(async (a,{ second }) => {
   const { createPatch } = await import('diff');
   return createPatch(label, a + '\n', second + '\n');
-}, first, [area('second', 'Revised text', first.replace('JellyKit', 'The toolbox').replace('locally', 'on your device'))]);
+}, first, [area('second', 'Revised text', first.replace('JellyKit Community', 'The toolbox').replace('locally', 'on your device'))]);
 export const textTools = {
   ...caseEntries,
   ...fancy,
@@ -91,7 +91,7 @@ export const textTools = {
     const converter = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' });
     converter.remove(['script','style','iframe','object']);
     return output('result.md', converter.turndown(value), 'text/markdown');
-  }, '<h1>JellyKit</h1><p>Process files <strong>locally</strong>.</p>'),
+  }, '<h1>JellyKit Community</h1><p>Process files <strong>locally</strong>.</p>'),
   'markdown-toc': transform(value => {
     const found = lines(value).reduce((state, line) => {
       const match = /^ {0,3}(`{3,}|~{3,})/.exec(line);
@@ -148,7 +148,7 @@ export const textTools = {
   'remove-empty-lines': transform(value => lines(value).filter(line => line.trim()).join('\n'), sample),
   'extract-urls': extract(/https?:\/\/[^\s<>"')]+[^\s<>"'),.;!?]|https?:\/\/[^\s<>"')]+/gi, markdown),
   'extract-emails': extract(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, 'Ada: ada@example.com, Lin: lin@example.org'),
-  'extract-hashtags': extract(/#[\p{L}\p{N}_]+/gu, 'Made with #JellyKit and #OpenSource'),
+  'extract-hashtags': extract(/#[\p{L}\p{N}_]+/gu, 'Made with #JellyKitCommunity and #OpenSource'),
   'extract-mentions': extract(/(?<![\p{L}\p{N}.])@[\p{L}\p{N}_]+/gu, 'Hello @ada and @lin'),
   'extract-numbers': extract(/[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?/gi, '12 tools, 0 uploads, 3.14'),
   'extract-phone-numbers': extract(/(?<!\d)(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)|\d{2,4})[ .-]\d{3,4}[ .-]\d{4}(?!\d)/g, 'Call +1 (202) 555-0148 or 212-555-0182.'),
@@ -164,7 +164,7 @@ export const textTools = {
     return value.replaceAll(new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => replacement);
   }, sample, [text('search','Find','a photo'),text('replacement','Replace with','an image'),flag('sensitive','Match case',true)]),
   'line-numbers': transform((value,{ start }) => lines(value).map((line,i) => (start+i) + '  ' + line).join('\n'), sample, [number('start', 'Start at', 1, 0, 1000000000, 1)]),
-  'whitespace-visualizer': transform(value => value.replaceAll(' ', '·').replaceAll('\t', '→').replaceAll('\r','␍').replaceAll('\n', '↵\n'), 'Hello  there!\n\tJellyKit'),
+  'whitespace-visualizer': transform(value => value.replaceAll(' ', '·').replaceAll('\t', '→').replaceAll('\r','␍').replaceAll('\n', '↵\n'), 'Hello  there!\n\tJellyKit Community'),
   'duplicate-word-finder': transform(value => repeated(words(lower(value))), sample),
   'repeated-phrase-finder': transform((value,{ length }) => {
     const tokens = words(lower(value));
@@ -175,8 +175,8 @@ export const textTools = {
     for (let i=list.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [list[i],list[j]]=[list[j],list[i]]; }
     return list.join('\n');
   }, 'Ada\nLin\nMo\nGrace'),
-  'trim-whitespace': transform(trimLines, '  Hello  \n JellyKit   '),
-  'remove-extra-spaces': transform(value => lines(value).map(line => line.replace(/[^\S\r\n]+/g,' ').trim()).join('\n'), '  hello    from\tJellyKit  '),
+  'trim-whitespace': transform(trimLines, '  Hello  \n JellyKit Community   '),
+  'remove-extra-spaces': transform(value => lines(value).map(line => line.replace(/[^\S\r\n]+/g,' ').trim()).join('\n'), '  hello    from\tJellyKit Community  '),
   'strip-html-tags': transform(value => {
     const doc = document.implementation.createHTMLDocument();
     const template = doc.createElement('template');
@@ -186,15 +186,15 @@ export const textTools = {
   }, '<p>Open <strong>your files</strong>.</p>'),
   'smart-quotes': transform(value => value.replace(/(^|[\s(\[{])"/g,'$1“').replaceAll('"','”')
     .replace(/(^|[\s(\[{])'/g,'$1‘').replaceAll("'",'’').replaceAll('...','…'), 'She said, "I\'m ready..."'),
-  'fancy-text-generator': transform((value,{ style }) => styled(value,style), 'JellyKit 123', [pick('style','Style',[...Object.keys(unicodeStyles),'Strikethrough','Upside down','Small caps'])]),
-  'fancy-to-plain-text': transform(value => value.normalize('NFKC').replaceAll('\u0336',''), '𝐉𝐞𝐥𝐥𝐲𝐊𝐢𝐭 ①'),
+  'fancy-text-generator': transform((value,{ style }) => styled(value,style), 'JellyKit Community 123', [pick('style','Style',[...Object.keys(unicodeStyles),'Strikethrough','Upside down','Small caps'])]),
+  'fancy-to-plain-text': transform(value => value.normalize('NFKC').replaceAll('\u0336',''), '𝐉𝐞𝐥𝐥𝐲𝐊𝐢𝐭 𝐂𝐨𝐦𝐦𝐮𝐧𝐢𝐭𝐲 ①'),
   'social-character-counter': transform(value => {
     const length = Array.from(value).length;
     return Object.entries({ X:280, Bluesky:300, Mastodon:500, Instagram:2200, LinkedIn:3000 }).map(([platform, max]) => `${platform}: ${length}/${max} (${max-length} remaining)`).join('\n');
   }, sample),
-  'caption-formatter': transform(value => trimLines(value).replace(/\n{3,}/g, '\n\n'), 'Our latest project!  \n\n\n  Built in the browser.  \n  #JellyKit'),
+  'caption-formatter': transform(value => trimLines(value).replace(/\n{3,}/g, '\n\n'), 'Our latest project!  \n\n\n  Built in the browser.  \n  #JellyKitCommunity'),
   'line-break-formatter': transform(value => trimLines(value).replace(/\n{3,}/g, '\n\n'), 'Line one\n\n\n Line two '),
-  'hashtag-formatter': transform(value => [...new Set(value.split(/[\s,]+/).filter(Boolean).map(tag => tag.replace(/[^\p{L}\p{N}_]/gu,'')).filter(Boolean))].map(tag => '#' + tag).join(' '), 'jellykit, OpenSource, #browser'),
+  'hashtag-formatter': transform(value => [...new Set(value.split(/[\s,]+/).filter(Boolean).map(tag => tag.replace(/[^\p{L}\p{N}_]/gu,'')).filter(Boolean))].map(tag => '#' + tag).join(' '), 'JellyKitCommunity, OpenSource, #browser'),
   'thread-splitter': transform((value, { limit }) => {
     const posts = [];
     let chunk = '';

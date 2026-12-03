@@ -13,6 +13,7 @@ import './style.css';
 import { allTools, byCategory, categories, quickActions, suggestions, toolsBySlug, toolUrl } from './catalog.js';
 import { bytes } from './engines/common.js';
 import { loadEngine } from './engine-registry.js';
+import { APP_NAME, APP_SLUG } from './brand.js';
 
 const icons = { images: Image, pdf: FileText, data: Database, developer: Code2, text: Type, design: Palette, files: Archive, utilities: Calculator, business: BriefcaseBusiness, social: MessageCircle, security: Shield, media: Tv };
 const labels = { '/': 'Dashboard', '/recent/': 'Recent files', '/favorites/': 'Favorites', '/privacy/': 'Privacy', '/settings/': 'Settings', '/about/': 'About this project' };
@@ -20,12 +21,24 @@ const preferred = ['screenshot-studio', 'pdf-studio', 'json-studio', 'regex-test
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const normalizeRoute = path => path.replace(/\/?$/, '/');
 const routePath = () => normalizeRoute(base && location.pathname.startsWith(base + '/') ? location.pathname.slice(base.length) : location.pathname === base ? '/' : location.pathname);
-const read = (key, fallback) => {
-  try { return JSON.parse(localStorage.getItem('jellykit-' + key)) ?? fallback; } catch { return fallback; }
-};
+const storageKey = key => APP_SLUG + '-' + key;
+const legacyKey = key => 'jellykit-' + key;
+function readStored(key, fallback) {
+  try {
+    const value = localStorage.getItem(storageKey(key)) ?? localStorage.getItem(legacyKey(key));
+    return JSON.parse(value) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
 function useStored(key, fallback) {
-  const [value, set] = useState(() => read(key, fallback));
-  useEffect(() => { try { localStorage.setItem('jellykit-' + key, JSON.stringify(value)); } catch { /* Storage is optional. */ } }, [key, value]);
+  const [value, set] = useState(() => readStored(key, fallback));
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey(key), JSON.stringify(value));
+      localStorage.removeItem(legacyKey(key));
+    } catch { /* Storage is optional. */ }
+  }, [key, value]);
   return [value, set];
 }
 
@@ -94,7 +107,7 @@ function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   useEffect(() => {
-    document.title = path === '/' ? 'JellyKit Community · Browser-local tools' : displayName + ' · JellyKit Community';
+    document.title = path === '/' ? APP_NAME + ' · Browser-local tools' : displayName + ' · ' + APP_NAME;
   }, [path, displayName]);
   useEffect(() => {
     const system = matchMedia('(prefers-color-scheme: light)');
@@ -176,7 +189,7 @@ function App() {
     <input ref={picker} type="file" multiple hidden onChange={event => { receive(event.target.files, true); event.target.value = ''; }} />
     <aside className={'sidebar' + (mobileMenu ? ' mobile-open' : '')} aria-label="Sidebar">
       <div className="sidebar-brand">
-        <Link nav={nav} to="/" className="brand"><img src={base + "/mark.svg"} alt="" /><span>JELLYKIT</span></Link>
+        <Link nav={nav} to="/" className="brand" aria-label={APP_NAME}><img src={base + "/mark.svg"} alt="" /><span>{APP_NAME}</span></Link>
         <button className="icon bare collapse" aria-label="Toggle sidebar" onClick={() => setCollapsed(!collapsed)}><PanelLeftClose size={17} /></button>
         <button className="icon bare mobile-close" aria-label="Close menu" onClick={() => setMobileMenu(false)}><X size={20} /></button>
       </div>
@@ -231,7 +244,7 @@ function App() {
           : path === '/recent/' ? <div className="shell"><div className="section-title"><h1>Recent files</h1>{history.length > 0 && <button className="btn" onClick={() => setHistory([])}>Clear history</button>}</div><Recents history={history} /></div>
           : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section></div>
           : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p></div>
-          : path === '/about/' ? <div className="shell narrow prose"><h1>JellyKit Community</h1><p>An independent, MIT-licensed recreation of the browser-local Jellykit toolbox.</p><p>{enabled} tools are implemented. The full {allTools.length}-tool reference catalog is available for comparison. Tool controls, some export formats, and browser support can differ from the original site.</p><p><a href="https://github.com/07rjain/jellykit-community" rel="noreferrer">Source and issue tracker</a></p><p><a href="https://jellykit.site/" rel="noreferrer">Original Jellykit website</a></p></div>
+          : path === '/about/' ? <div className="shell narrow prose"><h1>{APP_NAME}</h1><p>An independent, MIT-licensed toolbox with {enabled} browser-local tools.</p><p><a href="https://github.com/07rjain/jellykit-community" rel="noreferrer">Source and issue tracker</a></p></div>
           : <div className="shell"><h1>Page not found</h1><Link className="btn" nav={nav} to="/"><ArrowLeft size={16}/> Return home</Link></div>}
       </main>
     </div>
@@ -252,7 +265,7 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, ...cards }
   return <div className="shell dashboard">
     <div className="hero-grid">
       <section>
-        <p className="eyebrow hero-label"><i/> JellyKit · Runs in your browser</p>
+        <p className="eyebrow hero-label"><i/> {APP_NAME} · Runs in your browser</p>
         <h1>Everything<br/>you need.<small>Right in your <mark>browser.</mark></small></h1>
         <p className="intro">Images. PDFs. Data. Code. Files. <strong>All processed directly inside your browser,</strong> so your files stay on this device.</p>
         <section className="drop-card" aria-label="Universal drop">
@@ -288,7 +301,7 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, ...cards }
       <div className="section-title"><div><h2>{name} tools</h2><p className="muted">{desc}</p></div><Link to={'/' + id + '/'} nav={nav} className="btn">Browse {name} <ArrowRight size={15}/></Link></div>
       <div className="tool-grid">{byCategory[id].slice(0, 6).map(item => <ToolCard key={item.slug} item={item} {...props}/>)}</div>
     </section>)}
-    <footer><Link nav={nav} to="/privacy/">Privacy</Link><Link nav={nav} to="/about/">About JellyKit Community</Link><span>Works locally in your browser.</span></footer>
+    <footer><Link nav={nav} to="/privacy/">Privacy</Link><Link nav={nav} to="/about/">About {APP_NAME}</Link><span>Works locally in your browser.</span></footer>
   </div>;
 }
 

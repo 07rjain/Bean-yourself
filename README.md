@@ -1,6 +1,6 @@
 # JellyKit Community
 
-An independent, open-source recreation of the browser-local Jellykit toolbox. The reference catalog covers 546 tool URLs across images, PDFs, data, developer tools, text, design, files, utilities, business, social, security and media.
+An independent, open-source toolbox for processing files and data in your browser. The reference catalog covers 546 tool URLs across images, PDFs, data, developer tools, text, design, files, utilities, business, social, security and media.
 
 ## Run locally
 
@@ -32,4 +32,4 @@ The build produces a static site in `dist/`. Vercel can deploy it using the incl
 
 ## Attribution and license
 
-The original [Jellykit](https://jellykit.site/) by Abhinav Jha is the reference for the tool inventory and workflows. This project has an independent implementation and is unaffiliated with that site. The MIT license applies to this implementation. The reference route names and catalog descriptions are identified separately in `qa/reference-catalog.json`. Dependencies retain their own licenses.
+Abhinav Jha’s original browser toolbox informed the tool inventory and workflows. This project has an independent implementation and is unaffiliated with that site. The MIT license applies to this implementation. The reference route names and catalog descriptions are identified separately in `qa/reference-catalog.json`. Dependencies retain their own licenses.
