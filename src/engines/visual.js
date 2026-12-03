@@ -341,7 +341,7 @@ const annotationFields = [
 ];
 const paddingFields = [number('padding', 'Padding (px)', 48, 0, 500), color('background', 'Background', '#d8d1ff')];
 const photoLayerFields = [
-  field('layers', 'Overlay images', 'file', undefined, { accept: 'image/*,.svg', multiple: true }),
+  field('layers', 'Overlay images (optional)', 'file', undefined, { accept: 'image/*,.svg', multiple: true, required: false }),
   choice('layerPosition', 'Overlay position', ['Bottom right', 'Top right', 'Bottom left', 'Top left', 'Center']),
   number('layerWidth', 'Overlay width (%)', 24, 1, 100),
   number('layerOpacity', 'Overlay opacity (%)', 100, 0, 100),
@@ -1969,7 +1969,8 @@ for (const [slug, operation, fields] of [
 
 const captureDuration = seconds('duration', 'Recording length', 5, 120);
 
-async function recordCapture(mode, values) {
+async function recordCapture(mode, values, signal) {
+  signal?.throwIfAborted();
   if (!navigator.mediaDevices) throw new Error('Camera and screen capture require HTTPS or localhost.');
   const display = mode === 'screen';
   const audio = mode === 'voice';
@@ -1984,9 +1985,12 @@ async function recordCapture(mode, values) {
   let originalTracks = [];
   let recorder;
   let timer;
+  const stop = () => { if (recorder?.state === 'recording') recorder.stop(); };
   try {
+    signal?.throwIfAborted();
     if (display && values.mic) {
       mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+      signal?.throwIfAborted();
       originalTracks = [...stream.getAudioTracks(), ...mic.getAudioTracks()];
       audioCtx = audioContext();
       const destination = audioCtx.createMediaStreamDestination();
@@ -1995,12 +1999,14 @@ async function recordCapture(mode, values) {
       stream.getAudioTracks().forEach(track => stream.removeTrack(track));
       destination.stream.getAudioTracks().forEach(track => stream.addTrack(track));
     }
+    signal?.throwIfAborted();
     recorder = mediaRecorder(stream, values);
     const finished = streamRecording(recorder);
-    const stop = () => { if (recorder.state === 'recording') recorder.stop(); };
+    signal?.addEventListener('abort', stop, { once: true });
     timer = setTimeout(stop, clamp(numeric(values.duration, 5), .1, 120) * 1000);
     stream.getTracks().forEach(track => track.addEventListener('ended', stop, { once: true }));
     const blob = await finished;
+    signal?.throwIfAborted();
     if (audio && values.wav) {
       const file = new File([blob], 'voice-recording', { type: blob.type });
       return audioResult('voice-recording', await unpackAudio(file));
@@ -2008,7 +2014,8 @@ async function recordCapture(mode, values) {
     return recordingFile(mode + '-recording', blob);
   } finally {
     clearTimeout(timer);
-    if (recorder?.state === 'recording') recorder.stop();
+    signal?.removeEventListener('abort', stop);
+    stop();
     stream.getTracks().forEach(track => track.stop());
     mic?.getTracks().forEach(track => track.stop());
     originalTracks.forEach(track => track.stop());
@@ -2021,26 +2028,39 @@ for (const [slug, mode, fields] of [
   ['webcam-recorder', 'camera', [flag('audio', 'Include microphone', true)]],
   ['voice-recorder', 'voice', [flag('wav', 'Export WAV instead of the recorded container')]],
 ]) {
-  visual[slug] = { fields: [captureDuration, ...fields, videoFormat], action: 'Start recording', run: values => recordCapture(mode, values) };
+  visual[slug] = { fields: [captureDuration, ...fields, videoFormat], action: 'Start recording', run: (values, { signal } = {}) => recordCapture(mode, values, signal) };
 }
 
 visual['webcam-photo'] = {
   fields: [seconds('delay', 'Countdown', 3, 10), choice('format', 'Output format', ['PNG', 'JPEG', 'WebP'])],
   action: 'Take photo',
-  async run(values) {
+  async run(values, { signal } = {}) {
+    signal?.throwIfAborted();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera capture requires HTTPS or localhost.');
     const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     const video = document.createElement('video');
     video.srcObject = stream;
     video.muted = true;
     video.playsInline = true;
+    const stop = () => stream.getTracks().forEach(track => track.stop());
     try {
+      signal?.throwIfAborted();
+      signal?.addEventListener('abort', stop, { once: true });
       await video.play();
-      await new Promise(resolve => setTimeout(resolve, numeric(values.delay, 3) * 1000));
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', cancel);
+          resolve();
+        }, numeric(values.delay, 3) * 1000);
+        const cancel = () => { clearTimeout(timer); reject(signal.reason); };
+        if (signal?.aborted) cancel();
+        else signal?.addEventListener('abort', cancel, { once: true });
+      });
       return [await imageResult(videoCanvas(video), 'webcam-photo', values.format || 'PNG')];
     } finally {
       video.pause();
-      stream.getTracks().forEach(track => track.stop());
+      signal?.removeEventListener('abort', stop);
+      stop();
       video.srcObject = null;
     }
   },
@@ -2158,7 +2178,7 @@ function socialTool(preset, resize = false, profile = false) {
     color('foreground', 'Text color', '#ffffff'),
   ];
   return {
-    fields: [imageFiles(), ...size, ...text, choice('fit', 'Image fit', ['Cover', 'Contain']),
+    fields: [{ ...imageFiles(), required: resize || profile }, ...size, ...text, choice('fit', 'Image fit', ['Cover', 'Contain']),
       color('background', 'Background', '#271a4c'), ...(profile ? [choice('shape', 'Shape', ['Square', 'Circle'])] : []),
       flag('guide', 'Export an extra safe-area preview'), socialFormat],
     async run(values) {
@@ -2189,7 +2209,7 @@ const svgExample = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="
   + '  <rect width="160" height="100" rx="14" fill="#241849"/>\n'
   + '  <circle cx="80" cy="50" r="30" fill="#b68bff"/>\n'
   + '</svg>';
-const svgFields = [pick('image/svg+xml,.svg', false, 'SVG file'), field('source', 'SVG markup', 'textarea', svgExample, { rows: 9 })];
+const svgFields = [{ ...pick('image/svg+xml,.svg', false, 'SVG file (optional)'), required: false }, field('source', 'SVG markup', 'textarea', svgExample, { rows: 9 })];
 
 async function cleanSvg(values, optimize = false) {
   const { default: purifier } = await import('dompurify');

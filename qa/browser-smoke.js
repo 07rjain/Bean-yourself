@@ -9,7 +9,7 @@ import { data } from '../src/engines/data.js';
 import { visual } from '../src/engines/visual.js';
 import { filesSecurity } from '../src/engines/files-security.js';
 
-const captureTools = new Set(['screen-recorder', 'webcam-recorder', 'webcam-photo', 'voice-recorder']);
+export const captureTools = new Set(['screen-recorder', 'webcam-recorder', 'webcam-photo', 'voice-recorder']);
 const mime = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', csv: 'text/csv', json: 'application/json', wav: 'audio/wav', mp4: 'video/mp4' };
 const fixture = async name => {
   const response = await fetch(new URL('./fixtures/' + name, import.meta.url));
@@ -49,7 +49,7 @@ async function pdfFixtures(png) {
   };
 }
 
-async function setup() {
+export async function makeBrowserFixtures() {
   const [png, jpg, workshop, appendix, json, csv, wav, mp4] = await Promise.all([
     'rgba-grid.png', 'color-chart.jpg', 'workshop.pdf', 'appendix.pdf', 'project.json', 'inventory.csv', 'tone.wav', 'test-pattern.mp4',
   ].map(fixture));
@@ -134,7 +134,13 @@ function fileValues(field, fixtures) {
   return field.multiple ? sources : sources.slice(0, 1);
 }
 
-async function mockCapture(slug, engine, values) {
+export function browserInputs(slug, engine, fixtures) {
+  const localFiles = Object.fromEntries(engine.fields.filter(field => field.type === 'file').map(field => [field.name, fileValues(field, fixtures)]));
+  const capture = captureTools.has(slug) && slug !== 'webcam-photo' ? { duration: .6, audio: false, wav: slug === 'voice-recorder' } : {};
+  return { ...defaults(engine), ...localFiles, ...fixtures.overrides[slug], ...capture };
+}
+
+export async function withSyntheticCapture(run) {
   const devices = navigator.mediaDevices;
   const originalUser = devices.getUserMedia, originalDisplay = devices.getDisplayMedia;
   const acquired = [];
@@ -169,8 +175,7 @@ async function mockCapture(slug, engine, values) {
   try {
     devices.getUserMedia = source;
     devices.getDisplayMedia = source;
-    const recordingOptions = slug === 'webcam-photo' ? {} : { duration: .55, audio: false, wav: slug === 'voice-recorder' };
-    return await engine.run({ ...values, ...recordingOptions });
+    return await run();
   } finally {
     devices.getUserMedia = originalUser;
     if (originalDisplay) devices.getDisplayMedia = originalDisplay;
@@ -181,7 +186,7 @@ async function mockCapture(slug, engine, values) {
   }
 }
 
-async function verify(slug, result, fixtures) {
+export async function verifyBrowserResult(slug, result, fixtures) {
   if (typeof result === 'string') {
     if (slug === 'decrypt-text') assert(result === 'Local text', 'Plaintext did not round-trip');
     if (['jwt-decoder','jwt-inspect'].includes(slug)) assert(result.includes('Valid HMAC'), 'HMAC signature mismatch');
@@ -210,7 +215,7 @@ async function verify(slug, result, fixtures) {
 }
 
 export async function runBrowserSmoke({ categories } = {}) {
-  const fixtures = await setup();
+  const fixtures = await makeBrowserFixtures();
   const results = [];
   const selected = categories ? allTools.filter(tool => categories.includes(tool.category)) : allTools;
   for (const tool of selected) {
@@ -224,10 +229,10 @@ export async function runBrowserSmoke({ categories } = {}) {
         results.push({ slug, status: 'interactive' });
         continue;
       }
-      const defaultsWithFiles = Object.fromEntries(runner.fields.filter(field => field.type === 'file').map(field => [field.name, fileValues(field, fixtures)]));
-      const values = { ...defaults(runner), ...defaultsWithFiles, ...fixtures.overrides[slug] };
-      const result = await (captureTools.has(slug) ? mockCapture(slug, runner, values) : runner.run(values));
-      await verify(slug, result, fixtures);
+      const values = browserInputs(slug, runner, fixtures);
+      const execute = () => runner.run(values);
+      const result = await (captureTools.has(slug) ? withSyntheticCapture(execute) : execute());
+      await verifyBrowserResult(slug, result, fixtures);
       results.push({ slug, status: 'pass' });
     } catch (error) {
       results.push({ slug, status: 'fail', error: error.message });

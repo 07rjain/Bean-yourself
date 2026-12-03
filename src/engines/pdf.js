@@ -13,7 +13,7 @@ const numberField = (name, label, value) => ({name, label, type:'number', defaul
 const select = (name, label, options, value = options[0]) => ({name, label, type:'select', options, default:value})
 const checkbox = (name, label, value = false) => ({name, label, type:'checkbox', default:value})
 const colorField = (name, label, value) => ({name, label, type:'color', default:value})
-const imageFile = (name = 'image', label = 'Image (optional)', multiple = false) => ({name, label, type:'file', accept:'image/*,.avif', multiple})
+const imageFile = (name = 'image', label = 'Image (optional)', multiple = false, required = false) => ({name, label, type:'file', accept:'image/*,.avif', multiple, required})
 
 const pdfType = 'application/pdf'
 const stem = (name = 'document.pdf') => name.replace(/\.[^.]+$/, '')
@@ -977,7 +977,7 @@ export const pdf = {
   'pdf-to-webp': single([...dpiOnly,numberField('quality','Quality (%)',92)], values => rasterPages(values,'webp')),
 
   'images-to-pdf': tool([
-    imageFile('files','Images in page order',true), select('paper','Page size',['Fit images',...papers]),
+    imageFile('files','Images in page order',true,true), select('paper','Page size',['Fit images',...papers]),
     select('orientation','Paper orientation',['Auto','Portrait','Landscape']), numberField('margin','Margin (pt)',0),
   ], async values => {
     const file = requireFile(values.files,'supported image')
@@ -1047,7 +1047,7 @@ export const pdf = {
   }),
 
   'pdf-sign': edits('signed',[
-    textField('signature','Type your signature'),imageFile('image','Or upload a drawn signature'), ...drawingFields,
+    textField('signature','Type your signature'),imageFile('image','Or upload a drawn signature (optional)'), ...drawingFields,
   ], async (pdf,values) => {
     if (!values.signature?.trim() && !values.image?.length) throw new Error('Type a signature or choose a signature image.')
     return drawEdits(pdf,values)
@@ -1264,7 +1264,7 @@ export const pdf = {
     wrapAndDrawPdf(values,plainHTML(markdown.render(values.text || '')),'markdown')),
 
   'html-to-pdf': tool([
-    area('text','HTML'),{name:'files',label:'Or upload HTML',type:'file',accept:'.html,.htm,text/html'},...documentFields,
+    area('text','HTML'),{name:'files',label:'Or upload HTML (optional)',type:'file',accept:'.html,.htm,text/html',required:false},...documentFields,
   ], async values => wrapAndDrawPdf(values,plainHTML(values.files?.[0] ? await values.files[0].text() : values.text || ''),'html')),
 
   'docx-to-pdf': tool([{name:'files',label:'Word document',type:'file',accept:'.docx'},...documentFields], async values => {

@@ -321,3 +321,15 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; fo
 .pdf-tile-actions { display: flex; }
 .pdf-tile-actions button:disabled { opacity: .3; cursor: default; }
 .dashboard h1 { word-spacing: .065em; }
+
+.webmcp-review { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px; border: 1px solid var(--ink); border-left: 4px solid var(--accent, var(--yellow)); border-radius: 5px; background: var(--input); }
+.webmcp-review p { font-size: .82rem; }
+
+.hero-ai-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.hero-ai-action > span { color: var(--muted); font-size: .79rem; }
+.ai-header-action { flex: 0 0 auto; white-space: nowrap; }
+.agent-prompt-text { margin-top: 10px; min-height: 88px; max-height: 48dvh; }
+@media (max-width: 700px) {
+  .ai-header-action { width: 36px; padding-inline: 5px; }
+  .ai-header-action span { display: none; }
+}

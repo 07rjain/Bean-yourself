@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, FileSpreadsheet, ScanSearch, Upload, WandSparkles } from 'lucide-react';
 import Papa from 'papaparse';
 import { data } from './engines/data.js';
+import { choiceInput, textInput, useWorkspaceWebMcp } from './webmcp.js';
 
 const example = 'id,name,quantity\n1,Ada,12\n2,Lin,8\n3,Mo,21';
 const delimiters = { Auto: '', Comma: ',', Tab: '\t', Semicolon: ';', Pipe: '|' };
@@ -12,7 +13,7 @@ function save(name, value, type) {
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-export function CsvStudio({ incoming, remember }) {
+export function CsvStudio({ tool, incoming, remember }) {
   const [raw, setRaw] = useState('');
   const [view, setView] = useState('Table');
   const [delimiter, setDelimiter] = useState('Auto');
@@ -69,21 +70,63 @@ export function CsvStudio({ incoming, remember }) {
     });
     save('table.json', JSON.stringify(visible.map(row => Object.fromEntries(unique.map((key,i) => [key, row[i] ?? '']))), null, 2), 'application/json');
   }
-  function clean() {
-    const tidy = allRows.map(row => row.map(cell => cell.trim())).filter(row => row.some(Boolean));
+  function cleanTable(columns, rows, delimiter) {
+    const tidy = rows.map(row => row.map(cell => cell.trim())).filter(row => row.some(Boolean));
     const unique = [...new Map(tidy.map(row => [JSON.stringify(row), row])).values()];
-    load(Papa.unparse([columns.map(cell => cell.trim()), ...unique], { delimiter: parsed.meta.delimiter || ',' }));
+    return Papa.unparse([columns.map(cell => cell.trim()), ...unique], { delimiter: delimiter || ',' });
   }
-  async function plot() {
+  async function plotTable(columns, rows, label, numeric, signal) {
     const version = ++chartVersion.current;
-    setError('');
     try {
-      const csv = Papa.unparse([columns, ...visible]);
-      const result = await data['csv-chart'].run({ files: [], input: csv, label: label || columns[0], value: numeric || columns.at(-1) });
-      if (chartVersion.current !== version) return;
+      const csv = Papa.unparse([columns, ...rows]);
+      const result = await data['csv-chart'].run({ files: [], input: csv, label, value: numeric });
+      if (chartVersion.current !== version || signal?.aborted) return { status: 'cancelled' };
       setChart({ blob: result[0].blob, url: URL.createObjectURL(result[0].blob) });
-    } catch (e) { if (chartVersion.current === version) setError(e.message); }
+      return { status: 'ok', message: 'Chart displayed in JellyKit Community.', downloads: 1 };
+    } catch (e) {
+      if (chartVersion.current !== version || signal?.aborted) return { status: 'cancelled' };
+      setError(e.message);
+      return { status: 'error', message: 'Chart could not be generated. See the workspace for details.' };
+    }
   }
+  function clean() { load(cleanTable(columns, allRows, parsed.meta.delimiter)); }
+  function plot() {
+    setError('');
+    void plotTable(columns, visible, label || columns[0], numeric || columns.at(-1));
+  }
+
+  useWorkspaceWebMcp(tool, {
+    csv: textInput('Optional CSV or TSV text. Omit to use the table opened in the workspace.'),
+    operation: choiceInput('View or operation, defaults to table.', ['table', 'source', 'profile', 'clean', 'chart']),
+    delimiter: choiceInput('Input delimiter, defaults to Auto for new text.', Object.keys(delimiters)),
+    filter: textInput('Optional case-insensitive row filter.', 200),
+    label_column: textInput('Column containing chart labels.', 150),
+    value_column: textInput('Numeric chart column.', 150),
+  }, { description: 'Display, profile, clean, or chart a CSV or TSV table in JellyKit Community. The current table remains in the workspace.' }, async (args, signal) => {
+    const { csv, operation = 'table', delimiter: separator = csv == null ? delimiter : 'Auto', filter = '', label_column, value_column } = args;
+    const source = csv ?? raw;
+    if (!source.trim()) return { status: 'needs_input', message: 'Provide CSV text or open a table in the workspace.' };
+    const table = Papa.parse(source.replace(/^\ufeff/, ''), { delimiter: delimiters[separator], skipEmptyLines: 'greedy' });
+    const [names, ...rows] = table.data;
+    const problem = table.errors.find(issue => issue.code !== 'UndetectableDelimiter');
+    if (!names || problem) throw new Error(csv == null ? 'Fix the table source in the workspace.' : problem?.message ?? 'No table found.');
+    const filtered = filter ? rows.filter(row => row.some(cell => cell.toLowerCase().includes(filter.toLowerCase()))) : rows;
+    if (signal.aborted) return { status: 'cancelled' };
+    if (operation === 'clean') {
+      load(cleanTable(names, rows, table.meta.delimiter));
+      setDelimiter(separator);
+      return { status: 'ok', message: 'The cleaned table is open in the workspace.' };
+    }
+    if (csv != null) load(source);
+    setDelimiter(separator); setQuery(filter); setPage(0); setView(operation[0].toUpperCase() + operation.slice(1));
+    setError('');
+    if (operation === 'chart') {
+      const x = label_column || names[0], y = value_column || names.at(-1);
+      setLabel(x); setNumeric(y);
+      return plotTable(names, filtered, x, y, signal);
+    }
+    return { status: 'ok', rows: filtered.length, columns: names.length };
+  });
   const metrics = useMemo(() => (parsed.data[0] || []).map((key,i) => {
     const values = allRows.map(row => row[i] ?? '').filter(value => value.trim());
     const nums = values.map(Number).filter(Number.isFinite);

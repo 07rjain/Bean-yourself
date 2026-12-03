@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowLeft, ArrowRight, FileText, Maximize, RotateCw, Search, Trash2, Upload } from 'lucide-react';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { choiceInput, numberInput, textInput, useWebMcpReview, useWorkspaceWebMcp, WebMcpReview } from './webmcp.js';
+
+const pdfZooms = [50, 75, 100, 125, 150, 200, 300];
+const pdfRotations = [0, 90, 180, 270];
+const needsPdf = { status: 'needs_file', message: 'Choose or unlock a PDF in the current workspace.' };
 
 function usePdf(incoming, remember) {
   const [file, setFile] = useState(null);
@@ -96,6 +101,7 @@ export function PdfReader({ tool, incoming, remember }) {
   const state = usePdf(incoming, remember);
   const stage = useRef(null);
   const searchVersion = useRef(0);
+  const review = useWebMcpReview();
   const [number, openPage] = useState(1);
   const [zoom, setZoom] = useState(100);
   const [rotation, rotate] = useState(0);
@@ -109,9 +115,8 @@ export function PdfReader({ tool, incoming, remember }) {
   const count = state.doc?.numPages || 0;
   const page = Math.min(count || 1, Math.max(1, number));
   const next = delta => openPage(Math.min(count, Math.max(1, page + delta)));
-  async function find(event) {
-    event.preventDefault();
-    const needle = query.trim().toLocaleLowerCase();
+  async function find(text, signal) {
+    const needle = text.trim().toLocaleLowerCase();
     if (!needle) { setMatches([]); setStatus(''); return; }
     const version = ++searchVersion.current;
     setFindBusy(true); setStatus('Searching…'); setMatches([]);
@@ -120,23 +125,60 @@ export function PdfReader({ tool, incoming, remember }) {
       for (let i=1;i<=count;i++) {
         const pdfPage = await state.doc.getPage(i);
         const { items } = await pdfPage.getTextContent();
-        if (searchVersion.current !== version) return;
+        if (searchVersion.current !== version || signal?.aborted) return { status: 'cancelled' };
         if (items.map(value => value.str ?? '').join(' ').toLocaleLowerCase().includes(needle)) matches.push(i);
       }
       setMatches(matches); setStatus(matches.length ? `Found on ${matches.length} page${matches.length === 1 ? '' : 's'}.` : 'No matches in selectable text.');
       if (matches.length) openPage(matches[0]);
-    } catch (error) { if (searchVersion.current === version) setStatus(error.message); }
-    finally { if (searchVersion.current === version) setFindBusy(false); }
+      return { status: 'ok', message: 'Search results displayed in the workspace.' };
+    } catch (error) {
+      if (searchVersion.current === version && !signal?.aborted) setStatus(error.message);
+      return { status: 'error', message: 'The PDF search failed. See the workspace for details.' };
+    } finally {
+      if (searchVersion.current === version) {
+        setFindBusy(false);
+        if (signal?.aborted) setStatus('Search cancelled.');
+      }
+    }
   }
+
+  useWorkspaceWebMcp(tool, {
+    page: numberInput('Page number, starting at 1.', 1),
+    zoom: choiceInput('Zoom percentage.', pdfZooms),
+    rotation: choiceInput('Clockwise rotation in degrees.', pdfRotations),
+    search: textInput('Optional text to search for in the PDF, after the user runs the search.', 500),
+  }, { description: 'Navigate a PDF already open in this workspace. Set the page, zoom, rotation or prepare a text search for the user.' }, (args, signal) => {
+    if (!state.doc) return needsPdf;
+    if (args.page > count) throw new Error('That page is outside the current document.');
+    if (args.page != null) openPage(args.page);
+    if (args.zoom != null) setZoom(args.zoom);
+    if (args.rotation != null) rotate(args.rotation);
+    if (args.search?.trim()) return review.begin(signal, () => setSearch(args.search));
+    return { status: 'ok', message: 'PDF view updated in the workspace.' };
+  });
+
+  function submitSearch(event) {
+    event.preventDefault();
+    if (findBusy) return;
+    const pending = review.take();
+    if (!query.trim()) {
+      setMatches([]); setStatus('');
+      pending?.resolve({ status: 'cancelled' });
+      return;
+    }
+    void find(query, pending?.signal).then(report => pending?.resolve(report));
+  }
+
   return <PDFShell state={state} tool={tool} actions={state.doc && <>
     <button className="icon boxed" aria-label="Previous page" disabled={page === 1} onClick={() => next(-1)}><ArrowLeft size={17}/></button>
     <label className="pdf-number">Page <input type="number" min="1" max={count} value={page} onChange={event => { if (event.target.value) openPage(Number(event.target.value)); }}/><span> / {count}</span></label>
     <button className="icon boxed" aria-label="Next page" disabled={page === count} onClick={() => next(1)}><ArrowRight size={17}/></button>
-    <label className="pdf-number">Zoom <select value={zoom} onChange={event => setZoom(Number(event.target.value))}>{[50,75,100,125,150,200,300].map(value => <option key={value} value={value}>{value}%</option>)}</select></label>
+    <label className="pdf-number">Zoom <select value={zoom} onChange={event => setZoom(Number(event.target.value))}>{pdfZooms.map(value => <option key={value} value={value}>{value}%</option>)}</select></label>
     <button className="icon boxed" aria-label="Rotate view" onClick={() => rotate((rotation + 90) % 360)}><RotateCw size={17}/></button>
     {document.fullscreenEnabled && <button className="icon boxed" aria-label="Present full screen" onClick={() => stage.current.requestFullscreen().then(() => stage.current?.focus()).catch(error => setStatus(error.message))}><Maximize size={17}/></button>}
   </>}>
-    <form className="pdf-controls" onSubmit={find}><input type="search" aria-label="Search PDF text" placeholder="Search PDF text" value={query} onChange={event => setSearch(event.target.value)}/><button className="btn" disabled={findBusy}><Search size={15}/> Search</button>{found.map(match => <button type="button" className="btn" key={match} onClick={() => openPage(match)}>{match}</button>)}<span role="status">{status}</span></form>
+    {review.pending && <WebMcpReview onCancel={() => review.finish({ status: 'cancelled' })}><p>Review the search term and select Search to continue.</p></WebMcpReview>}
+    <form className="pdf-controls" onSubmit={submitSearch}><input type="search" aria-label="Search PDF text" placeholder="Search PDF text" value={query} onChange={event => setSearch(event.target.value)}/><button className="btn" disabled={findBusy}><Search size={15}/> Search</button>{found.map(match => <button type="button" className="btn" key={match} onClick={() => openPage(match)}>{match}</button>)}<span role="status">{status}</span></form>
     <div ref={stage} className="pdf-stage" aria-label="PDF preview. Use arrow keys to turn pages." tabIndex={0} onKeyDown={event => {
       if (['ArrowLeft','ArrowUp','ArrowRight','ArrowDown',' '].includes(event.key)) { event.preventDefault(); next(['ArrowLeft','ArrowUp'].includes(event.key) ? -1 : 1); }
     }}><PageCanvas doc={state.doc} number={page} factor={zoom / 100} rotation={rotation}/></div>
@@ -154,6 +196,21 @@ export function PdfOrganizer({ tool, incoming, remember }) {
     setTiles(Array.from({ length: state.doc?.numPages ?? 0 }, (_, index) => ({ index, rotation: 0 })));
     setError(''); setChunk(0); dragged.current = null;
   }, [state.doc]);
+  useWorkspaceWebMcp(tool, {
+    pages: { type: 'array', minItems: 1, maxItems: 10000, uniqueItems: true, items: numberInput('Original page number.', 1), description: 'Page numbers in the desired order. Omitted pages are left out of the draft.' },
+    rotation: choiceInput('Optional clockwise rotation in degrees for the selected pages.', pdfRotations),
+    reverse: { type: 'boolean', description: 'Reverse the prepared page order.' },
+  }, { description: 'Prepare a PDF page order or rotation using the chosen PDF. The user can review and save the draft in the workspace.' }, args => {
+    if (!state.doc) return needsPdf;
+    if (busy) return { status: 'busy', message: 'A PDF is being saved in this workspace.' };
+    if (args.pages?.some(page => page > state.doc.numPages)) throw new Error('A page is outside the current document.');
+    const rotations = new Map(tiles.map(tile => [tile.index, tile.rotation]));
+    const pages = args.pages?.map(page => page - 1) ?? tiles.map(tile => tile.index);
+    if (args.reverse) pages.reverse();
+    setTiles(pages.map(index => ({ index, rotation: args.rotation ?? rotations.get(index) ?? 0 })));
+    setChunk(0); setError('');
+    return { status: 'ok', message: 'PDF draft updated. Review the pages and select Save PDF to download it.' };
+  });
   const maxChunk = Math.max(0, Math.ceil(tiles.length / chunkSize) - 1);
   const actualChunk = Math.min(chunk, maxChunk);
   function move(from, to) {

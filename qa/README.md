@@ -35,3 +35,17 @@ console.table(results.filter(result => result.status !== 'pass'));
 ```
 
 Rows marked `interactive` are checked by using the corresponding tool page. These are JSON Studio, JSON Formatter, Keyboard Tester, QR Scanner, World Clock, Countdown Timer, Stopwatch, Timer, and Pomodoro Timer.
+
+## WebMCP
+
+Chrome 156.0.8078.47 successfully invoked all 546 tools through the native `document.modelContext.executeTool()` API. The run covered 532 engine-backed tools and 14 interactive workspaces with zero failures. The tests compared responses with the UI, reopened 349 engine downloads, and checked interactive state changes such as timing, document display, PDF page order, and QR decoding. The [per-tool results](webmcp-results.csv) list every tool called.
+
+Run `npm run dev`, open the site in Chrome with `chrome://flags/#enable-webmcp-testing` enabled, and execute this in the browser console:
+
+```js
+const { runWebMcpExecution } = await import('/qa/webmcp-execution.js');
+const results = await runWebMcpExecution();
+console.table(results.filter(tool => tool.status !== 'pass'));
+```
+
+The check visits each workspace in the current tab and replaces the workspace inputs with synthetic fixtures. Pass `{ slugs: ['pdf-sign', 'photo-editor'] }` to rerun selected tools. The [registration smoke check](webmcp-smoke.js) separately verifies tool discovery and unregistering on navigation. Camera, microphone, and screen capture use synthetic streams. The suite validates a representative workflow for each tool.

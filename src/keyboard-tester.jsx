@@ -1,10 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, RotateCcw } from 'lucide-react';
+import { useWebMcpReview, useWorkspaceWebMcp, WebMcpReview } from './webmcp.js';
 
-export function KeyboardTester() {
+export function KeyboardTester({ tool }) {
   const panel = useRef(null);
   const [pressed, setPressed] = useState([]);
   const [events, setEvents] = useState([]);
+  const review = useWebMcpReview();
+  useWorkspaceWebMcp(tool, {}, { description: 'Ask the user to test physical keyboard keys in the active workspace and share their recorded results.', review: true },
+    (_, signal) => review.begin(signal, () => { setEvents([]); setPressed([]); panel.current?.focus(); }));
   useEffect(() => {
     const clear = () => setPressed([]);
     window.addEventListener('blur', clear);
@@ -21,6 +25,12 @@ export function KeyboardTester() {
     <div className="tool-heading"><Keyboard size={31}/><div><h1>Keyboard Tester</h1><p className="muted">Focus the test area, then press keys to see their physical codes.</p></div></div>
     <div className="panel stack">
       <div className="section-title"><h2>Input history</h2><button className="btn" onClick={() => { setEvents([]); setPressed([]); panel.current.focus(); }}><RotateCcw size={14}/> Reset</button></div>
+      {review.pending && <WebMcpReview onCancel={() => review.finish({ status: 'cancelled' })}>
+        <p>Press the keys you want to test, then share their codes with the agent.</p>
+        <button type="button" className="btn" disabled={!events.length} onClick={() => review.finish({
+          status: 'ok', events: events.slice(0, 15).map(({ code, event }) => ({ code, event })),
+        })}>Share key codes</button>
+      </WebMcpReview>}
       <div className="keyboard-test-area" role="region" aria-label="Keyboard test area" tabIndex={0} ref={panel} onBlur={() => setPressed([])} onKeyDown={event => track(event, true)} onKeyUp={event => track(event, false)}>
         <strong>{pressed.length ? pressed.join(' + ') : 'Press a key here'}</strong>
       </div>

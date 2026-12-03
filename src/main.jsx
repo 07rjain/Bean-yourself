@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, BriefcaseBusiness, Calculator, ChevronRight,
@@ -14,6 +14,8 @@ import { allTools, byCategory, categories, quickActions, suggestions, toolsBySlu
 import { bytes } from './engines/common.js';
 import { loadEngine } from './engine-registry.js';
 import { APP_NAME, APP_SLUG } from './brand.js';
+import { buildAgentPrompt } from './agent-prompt.js';
+import { engineRegistration, engineResult, textResult, useCatalogWebMcp, useWebMcpReview, useWebMcpTool, WebMcpReview } from './webmcp.js';
 
 const icons = { images: Image, pdf: FileText, data: Database, developer: Code2, text: Type, design: Palette, files: Archive, utilities: Calculator, business: BriefcaseBusiness, social: MessageCircle, security: Shield, media: Tv };
 const labels = { '/': 'Dashboard', '/recent/': 'Recent files', '/favorites/': 'Favorites', '/privacy/': 'Privacy', '/settings/': 'Settings', '/about/': 'About this project' };
@@ -69,6 +71,7 @@ function App() {
   const [pending, setPending] = useState([]);
   const [input, setInput] = useState([]);
   const [message, setMessage] = useState('');
+  const [promptText, setPromptText] = useState('');
   const [loaded, setLoaded] = useState(null);
   const [dragging, setDragging] = useState(false);
   const dropDepth = useRef(0);
@@ -90,6 +93,8 @@ function App() {
     });
     return () => { active = false; };
   }, [tool]);
+
+  useCatalogWebMcp(base, path, nav);
 
   function nav(to, files = []) {
     const next = normalizeRoute(to);
@@ -153,13 +158,26 @@ function App() {
       else setMessage('Clipboard is empty.');
     } catch { setMessage('Use the paste shortcut or drop the file here.'); }
   }
+  async function copyAgentPrompt() {
+    const siteUrl = new URL(base + '/', location.origin).href;
+    const pageUrl = new URL(base + path, location.origin).href;
+    const sessionId = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+    const prompt = buildAgentPrompt({ siteUrl, pageUrl, tool, sessionId });
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setMessage('Prompt copied. Paste it into your AI agent.');
+    } catch {
+      setPromptText(prompt);
+    }
+  }
+
   function pastedFile(value) {
     const isJson = /^\s*[\[{]/.test(value);
     return new File([value], isJson ? 'clipboard.json' : 'clipboard.txt', { type: isJson ? 'application/json' : 'text/plain' });
   }
   useEffect(() => {
     function shortcuts(event) {
-      if (event.key === 'Escape') { setSearch(false); setPending([]); setMobileMenu(false); }
+      if (event.key === 'Escape') { setSearch(false); setPending([]); setMobileMenu(false); setPromptText(''); }
       if (!event.metaKey && !event.ctrlKey) return;
       if (event.key.toLowerCase() === 'k') { event.preventDefault(); setSearch(open => !open); }
       if (event.key.toLowerCase() === 'o') { event.preventDefault(); picker.current?.click(); }
@@ -231,25 +249,32 @@ function App() {
           </div>}
         </>}
         <div className="bar-actions">
+          {tool && <button className="btn ai-header-action" aria-label="Copy AI prompt" title="Copy AI prompt" onClick={copyAgentPrompt}>
+            <Copy size={15}/><span>Copy AI prompt</span>
+          </button>}
           <span className="local badge"><i /> Local</span>
           <button className="icon boxed" aria-label="Toggle light or dark theme" onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}>{document.documentElement.dataset.theme === 'light' ? <Moon size={16}/> : <Sun size={16}/>}</button>
           <Link nav={nav} to="/settings/" className="icon boxed settings-icon" aria-label="Settings"><Settings size={16}/></Link>
         </div>
       </header>
       <main id="main" ref={scroll} tabIndex={-1}>
-        {path === '/' ? <Dashboard {...cardProps} enabled={enabled} history={history} favorites={favorites} picker={picker} paste={paste}/>
+        {path === '/' ? <Dashboard {...cardProps} enabled={enabled} history={history} favorites={favorites} picker={picker} paste={paste} copyAgentPrompt={copyAgentPrompt}/>
           : tool ? <ToolPage key={tool.slug} tool={tool} engine={engine} error={engineError} incoming={input} remember={remember} notify={setMessage} {...cardProps}/>
           : category ? <CategoryPage key={category} name={category} {...cardProps}/>
           : path === '/favorites/' ? <div className="shell"><h1>Favorites</h1>{favorites.length ? <div className="tool-grid">{favorites.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} {...cardProps}/>)}</div> : <Empty icon={Star} title="Pin your favorite tools" copy="Use a tool’s star button to save it here."/>}</div>
           : path === '/recent/' ? <div className="shell"><div className="section-title"><h1>Recent files</h1>{history.length > 0 && <button className="btn" onClick={() => setHistory([])}>Clear history</button>}</div><Recents history={history} /></div>
           : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section></div>
-          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p></div>
+          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p></div>
           : path === '/about/' ? <div className="shell narrow prose"><h1>{APP_NAME}</h1><p>An independent, MIT-licensed toolbox with {enabled} browser-local tools.</p><p><a href="https://github.com/07rjain/jellykit-community" rel="noreferrer">Source and issue tracker</a></p></div>
           : <div className="shell"><h1>Page not found</h1><Link className="btn" nav={nav} to="/"><ArrowLeft size={16}/> Return home</Link></div>}
       </main>
     </div>
     {dragging && <div className="drag-shade"><PackageOpen size={52}/> Drop files to open</div>}
     {search && <SearchDialog close={() => setSearch(false)} nav={nav}/>}
+    {promptText && <Dialog close={() => setPromptText('')} title="Copy AI prompt">
+      <p className="muted">Copy this text and paste it into your AI agent.</p>
+      <textarea className="agent-prompt-text" aria-label="AI prompt" data-autofocus readOnly rows={8} value={promptText} onFocus={event => event.currentTarget.select()}/>
+    </Dialog>}
     {pending.length > 0 && <Dialog close={() => setPending([])} title={pending.length === 1 ? pending[0].name : pending.length + ' files'}>
       <p className="muted">Choose what to do with {pending.length === 1 ? `this ${bytes(pending[0].size)} file` : 'these files'}.</p>
       <div className="option-list">{suggestions(pending[0]).filter(slug => toolsBySlug[slug]).concat('file-inspector').filter((slug, index, list) => list.indexOf(slug) === index && toolsBySlug[slug]).map(slug => (
@@ -260,7 +285,7 @@ function App() {
   </div>;
 }
 
-function Dashboard({ nav, enabled, history, favorites, picker, paste, ...cards }) {
+function Dashboard({ nav, enabled, history, favorites, picker, paste, copyAgentPrompt, ...cards }) {
   const props = { nav, ...cards };
   return <div className="shell dashboard">
     <div className="hero-grid">
@@ -268,6 +293,10 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, ...cards }
         <p className="eyebrow hero-label"><i/> {APP_NAME} · Runs in your browser</p>
         <h1>Everything<br/>you need.<small>Right in your <mark>browser.</mark></small></h1>
         <p className="intro">Images. PDFs. Data. Code. Files. <strong>All processed directly inside your browser,</strong> so your files stay on this device.</p>
+        <div className="hero-ai-action">
+          <button className="btn" onClick={copyAgentPrompt}><Copy size={15}/> Copy AI prompt</button>
+          <span>Paste into Codex, Claude Code, OpenCode, or Antigravity.</span>
+        </div>
         <section className="drop-card" aria-label="Universal drop">
           <div className="drop-top"><div className="drop-plus"><Plus size={36} strokeWidth={3}/></div><span className="badge">Universal drop</span></div>
           <h2>Drop anything</h2><p>Choose a file and pick a tool.</p>
@@ -342,7 +371,7 @@ function Dialog({ title, children, close }) {
   const before = useRef(document.activeElement);
   useEffect(() => {
     const node = box.current;
-    const first = node?.querySelector('[data-autofocus], button');
+    const first = node?.querySelector('[data-autofocus]') ?? node?.querySelector('button');
     first?.focus();
     return () => before.current?.focus();
   }, []);
@@ -350,7 +379,7 @@ function Dialog({ title, children, close }) {
     <section className="modal panel" role="dialog" aria-modal="true" aria-label={title} ref={box} onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); close(); }
       if (event.key !== 'Tab') return;
-      const focus = [...box.current.querySelectorAll('button:not(:disabled), input:not(:disabled), a[href], select')];
+      const focus = [...box.current.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], select:not(:disabled)')];
       const index = focus.indexOf(document.activeElement);
       if (event.shiftKey && index === 0) { event.preventDefault(); focus.at(-1)?.focus(); }
       if (!event.shiftKey && index === focus.length - 1) { event.preventDefault(); focus[0]?.focus(); }
@@ -404,6 +433,9 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const job = useRef(false);
+  const review = useWebMcpReview();
+  const registration = useMemo(() => engineRegistration(tool, engine.fields), [tool, engine]);
   const fileField = engine.fields.find(field => field.type === 'file');
   const textField = engine.fields.find(field => field.type === 'textarea');
   useEffect(() => {
@@ -416,20 +448,58 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
     }
   }, [incoming, fileField, textField]);
 
-  async function run(event) {
-    event.preventDefault();
+  async function process(input, signal) {
+    if (signal?.aborted) return { status: 'cancelled' };
+    const privateResult = registration.privateResult || registration.localFields.some(field => field.type === 'file' && input[field.name]?.length);
+    job.current = true;
     setError(''); setBusy(true); setResult(null);
     try {
-      const processed = await engine.run(values);
+      const processed = await engine.run(input, { signal });
+      if (signal?.aborted) return { status: 'cancelled' };
       setResult(processed ?? '');
-    } catch (e) { setError(e?.message || String(e)); }
-    finally { setBusy(false); }
+      return engineResult(processed, privateResult);
+    } catch (e) {
+      if (signal?.aborted) return { status: 'cancelled' };
+      const message = e?.message || String(e);
+      setError(message);
+      return { status: 'error', ...textResult(privateResult ? 'Processing failed. See the tool workspace for details.' : message) };
+    } finally {
+      job.current = false;
+      setBusy(false);
+    }
   }
+
+  function run(event) {
+    event.preventDefault();
+    if (job.current) return;
+    if (review.isPending() && tool.slug === 'http-client' && !values.send) {
+      setError('Review the request and enable sending before continuing.');
+      return;
+    }
+    const pending = review.take();
+    void process(values, pending?.signal).then(report => pending?.resolve(report));
+  }
+
+  useWebMcpTool(registration.definition, (input, signal) => {
+    if (job.current || review.isPending()) return { status: 'busy', message: 'A request is already in progress in this workspace.' };
+    const local = Object.fromEntries(registration.localFields.map(field => [field.name, values[field.name]]));
+    const next = { ...defaults(engine.fields), ...input, ...local };
+    if (tool.slug === 'http-client') next.send = false;
+    const missingFile = registration.localFields.some(field =>
+      field.type === 'file' && field.required !== false && !next[field.name]?.length);
+    if (registration.alwaysReview || missingFile) {
+      return review.begin(signal, () => { setValues(next); setError(''); setResult(null); });
+    }
+    setValues(next);
+    return process(next, signal);
+  });
+
   const action = engine.action || (/^(image-convert|audio-converter|video-converter)$/.test(tool.slug) ? 'Convert' : tool.slug === 'pdf-merge' ? 'Merge PDF' : tool.slug === 'pdf-split' ? 'Split PDF' : tool.slug === 'pdf-compress' || tool.slug === 'image-compress' ? 'Compress' : /generator|zip-create/.test(tool.slug) ? 'Generate' : 'Run tool');
 
   return <div className="workspace-grid">
     <form className="panel stack" onSubmit={run}>
-      <div className="section-title"><h2>Input</h2><button type="button" className="quiet" onClick={() => { setValues(defaults(engine.fields)); setResult(null); setError(''); }}>Reset</button></div>
+      <div className="section-title"><h2>Input</h2><button type="button" className="quiet" onClick={() => { review.finish({ status: 'cancelled' }); setValues(defaults(engine.fields)); setResult(null); setError(''); }}>Reset</button></div>
+      {review.pending && <WebMcpReview onCancel={() => review.finish({ status: 'cancelled' })}><p>Review the inputs, select any required files, then use the run button below.</p></WebMcpReview>}
       {engine.fields.map(field => <Field key={field.name} field={field} value={values[field.name]}
         change={value => { setValues(current => ({ ...current, [field.name]: value })); if (field.type === 'file' && value.length) remember(value); }}/>
       )}

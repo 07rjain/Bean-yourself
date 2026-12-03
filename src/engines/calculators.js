@@ -1,4 +1,5 @@
 import { createElement as element, useEffect, useRef, useState } from 'react'
+import { choiceInput, numberInput, textInput, useWebMcpReview, useWorkspaceWebMcp, WebMcpReview } from '../webmcp.js'
 
 const field = (name, label, value, type = 'number', options) => ({
   name, label, type, default: value, ...(options && { options }),
@@ -752,6 +753,39 @@ function TimerPanel({ tool }) {
       const next = event.target.value
       setter(next === '' ? '' : Math.min(max, Math.max(0, Math.trunc(Number(next)))))
     } }))
+  const actions = ['status', 'start', 'pause', 'reset', ...(stopwatch ? ['lap'] : []), ...(pomodoro ? ['next_phase'] : [])]
+  useWorkspaceWebMcp(tool, {
+    action: choiceInput('Timer action, defaults to status.', actions),
+    ...(!stopwatch ? { minutes: numberInput(pomodoro ? 'Focus minutes.' : 'Minutes.', 0, 1440) } : {}),
+    ...(!stopwatch && !pomodoro ? { seconds: numberInput('Additional seconds.', 0, 59) } : {}),
+    ...(pomodoro ? { short_break: numberInput('Short break minutes.', 0, 1440), long_break: numberInput('Long break minutes.', 0, 1440) } : {}),
+  }, { description: 'Control this timer or read its current state. Duration settings can be updated while the timer is stopped and reset.' }, args => {
+    const action = args.action ?? 'status'
+    const configuring = [args.minutes, args.seconds, args.short_break, args.long_break].some(value => value != null)
+    if (configuring) {
+      if (running || elapsed > 0) throw new Error('Reset the timer before changing its duration.')
+      if (action !== 'status') throw new Error('Set the duration first, then start the timer in a separate call.')
+      if (args.minutes != null) setMinutes(args.minutes)
+      if (args.seconds != null) setSeconds(args.seconds)
+      if (args.short_break != null) setShortBreak(args.short_break)
+      if (args.long_break != null) setLongBreak(args.long_break)
+      return { status: 'ok', message: 'Duration updated.' }
+    }
+    if (action === 'start') {
+      if (done) throw new Error('Reset the timer before starting it.')
+      if (!running) toggle()
+    }
+    if (action === 'pause' && running) toggle()
+    if (action === 'reset') reset()
+    if (action === 'lap') {
+      if (!running) throw new Error('Start the stopwatch before recording a lap.')
+      setLaps(current => [...current, elapsed])
+    }
+    if (action === 'next_phase') advance()
+    return action === 'status'
+      ? { status: 'ok', running, elapsedSeconds: elapsed, ...(stopwatch ? { lapCount: laps.length } : { remainingSeconds: Math.max(0, duration - elapsed) }), ...(pomodoro ? { phase } : {}) }
+      : { status: 'ok', action }
+  })
   const shown = stopwatch ? elapsed : Math.max(0, Math.ceil(duration - elapsed))
   const timeStyle = { fontFamily: 'monospace', fontSize: 'clamp(2rem, 8vw, 5rem)', fontWeight: 800, margin: '1rem 0' }
   return element(Workspace, { tool },
@@ -782,6 +816,18 @@ function ClockPanel({ tool }) {
     const id = setInterval(() => setNow(Date.now()), 250)
     return () => clearInterval(id)
   }, [])
+  useWorkspaceWebMcp(tool, countdown ? {
+    target: { ...textInput('Target date and time in the browser’s local time zone.', 16), pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$' },
+  } : {
+    zone: choiceInput('Optional time zone. Omit for all displayed zones.', zones),
+  }, { description: countdown ? 'Set the local countdown target or read its remaining seconds.' : 'Read the current times shown in the world clock.', readOnly: !countdown }, args => {
+    if (!countdown) return { status: 'ok', times: (args.zone ? [args.zone] : zones).map(zone => ({ zone, time: timedate(now, zone) })) }
+    const when = args.target ?? target
+    const timestamp = +new Date(when)
+    if (!Number.isFinite(timestamp)) throw new Error('Enter a valid local date and time.')
+    if (args.target) setTarget(args.target)
+    return { status: 'ok', target: when, secondsToTarget: Math.ceil((timestamp - now) / 1000) }
+  })
   if (countdown) {
     const delta = Math.ceil((+new Date(target) - now) / 1000)
     const days = Math.floor(Math.abs(delta) / 86400)
@@ -974,6 +1020,7 @@ function ScannerPanel({ tool, incoming, remember }) {
   const [status, setStatus] = useState('')
   const [value, setValue] = useState('')
   const [camera, setCamera] = useState(null)
+  const review = useWebMcpReview()
   const video = useRef(null)
   const loadingCamera = useRef(false)
   const active = useRef(false)
@@ -1057,7 +1104,27 @@ function ScannerPanel({ tool, incoming, remember }) {
       loadingCamera.current = false
     }
   }
+  function cancelScan() {
+    request.current++;
+    setCamera(null);
+    setStatus('Scan request cancelled.');
+  }
+
+  useWorkspaceWebMcp(tool, {
+    source: choiceInput('Ask the user to scan an image or start the camera.', ['image', 'camera']),
+  }, { description: 'Open the QR scanner and ask the user to scan a QR code. The decoded value stays in the scanner workspace.', review: true },
+  ({ source = 'image' }, signal) => {
+    if (value) return { status: 'ok', message: 'The decoded QR result is visible in the scanner.' }
+    return review.begin(signal, () => setStatus(source === 'camera' ? 'Select Scan with camera.' : 'Choose a QR code image.'), cancelScan)
+  })
+
+  useEffect(() => {
+    if (review.pending && value) review.finish({ status: 'ok', message: 'A QR code was decoded. The result is visible in the scanner.' })
+  }, [value, review.pending])
+
   return element(Workspace, { tool },
+    review.pending && element(WebMcpReview, { onCancel: () => { review.finish({ status: 'cancelled' }); cancelScan() } },
+      element('p', null, 'Choose an image or start the camera to scan a QR code.')),
     element('label', { className: 'field' }, 'Open a QR code image',
       element('input', { type: 'file', accept: 'image/*', onChange: (event) => void decodeFile(event.target.files[0]) })),
     camera

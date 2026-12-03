@@ -365,10 +365,10 @@ export const developer = {
   'http-status':transform(value=>filterReference(status,value),''),
   'http-headers-reference':transform(value=>filterReference(headerList,value),''),
   'mime-lookup':transform(value=>filterReference(mime,value.replace(/^\./,'')),'png'),
-  'http-client': { fields:[...apiFields,flag('send','Send this request to the URL above')],async run(values) {
+  'http-client': { fields:[...apiFields,flag('send','Send this request to the URL above')],async run(values, { signal } = {}) {
     if(!values.send) return 'Enable Send this request to contact the specified URL.';
     const {url,options}=browserRequest(values);
-    const response=await fetch(url,{...options,signal:AbortSignal.timeout(15000),credentials:'omit'});
+    const response=await fetch(url,{...options,signal:signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),credentials:'omit'});
     const body=await response.text();
     return 'HTTP '+response.status+' '+response.statusText+'\n'+[...response.headers].map(([key,value])=>key+': '+value).join('\n')+'\n\n'+body.slice(0,1000000)+(body.length>1000000?'\n[Response truncated]':'');
   }},

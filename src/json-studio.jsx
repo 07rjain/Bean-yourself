@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, Copy, FileJson, Upload, WandSparkles } from 'lucide-react';
 import { APP_NAME, APP_SLUG } from './brand.js';
 import { bytes } from './engines/common.js';
+import { choiceInput, textInput, textResult, useWorkspaceWebMcp } from './webmcp.js';
 
 const sample = { project: APP_NAME, local: true, files: 3, tools: ['Images', 'PDF', 'Data'], items: [{ name: 'Picture', format: 'png' }, { name: 'Document', format: 'pdf' }] };
 export function sortJson(value) {
@@ -27,7 +28,34 @@ function asRows(value) {
 }
 const asCell = value => value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 
-export function JsonStudio({ incoming, remember, notify }) {
+function parseJson(raw, jsonl) {
+  if (!raw.trim()) throw new Error('Enter JSON.');
+  if (!jsonl) return JSON.parse(raw);
+  return raw.split(/\r?\n/).flatMap((line, index) => {
+    if (!line.trim()) return [];
+    try { return [JSON.parse(line)]; }
+    catch (error) { throw new Error(`Line ${index + 1}: ${error.message}`); }
+  });
+}
+
+function formatJson(value, indentation, ordered, jsonl) {
+  const document = ordered ? sortJson(value) : value;
+  return jsonl ? document.map(item => JSON.stringify(item)).join('\n') : JSON.stringify(document, null, indentation);
+}
+
+const webMcpInputs = {
+  json: textInput('JSON text to process.'),
+  operation: choiceInput('Operation, defaults to format.', ['format', 'minify', 'validate', 'tree', 'table', 'schema', 'yaml', 'csv']),
+  indentation: choiceInput('Indentation, defaults to two spaces.', ['2', '4', 'tab']),
+  sort_keys: { type: 'boolean', description: 'Sort object keys alphabetically.' },
+  json_lines: { type: 'boolean', description: 'Treat each nonempty line as an independent JSON value.' },
+};
+const webMcpOptions = {
+  required: ['json'],
+  description: 'Format, validate, explore, or convert the supplied JSON. Shows the result in the current editor.',
+};
+
+export function JsonStudio({ tool, incoming, remember, notify }) {
   const [raw, setRaw] = useState('');
   const [tab, setTab] = useState('Raw');
   const [indent, setIndent] = useState('2');
@@ -52,21 +80,40 @@ export function JsonStudio({ incoming, remember, notify }) {
   const parsed = useMemo(() => {
     if (!raw.trim()) return { empty: true };
     try {
-      return { value: jsonl ? raw.split(/\r?\n/).flatMap((line, index) => {
-        if (!line.trim()) return [];
-        try { return [JSON.parse(line)]; } catch (error) { throw new Error(`Line ${index + 1}: ${error.message}`); }
-      }) : JSON.parse(raw) };
+      return { value: parseJson(raw, jsonl) };
     } catch (error) { return { error: error.message }; }
   }, [raw, jsonl]);
   const ready = !parsed.empty && !parsed.error;
   const rows = useMemo(() => ready ? asRows(parsed.value) : [], [ready, parsed]);
   const headers = useMemo(() => [...new Set(rows.flatMap(row => Object.keys(row)))], [rows]);
   const spaces = indent === 'tab' ? '\t' : Number(indent);
-  const formatted = (minify = false) => {
-    const value = ordered ? sortJson(parsed.value) : parsed.value;
-    if (jsonl) return value.map(item => JSON.stringify(item)).join('\n');
-    return JSON.stringify(value, null, minify ? 0 : spaces);
-  };
+  const formatted = (minify = false) => formatJson(parsed.value, minify ? 0 : spaces, ordered, jsonl);
+  useWorkspaceWebMcp(tool, webMcpInputs, webMcpOptions, async (args, signal) => {
+    const { json, operation = 'format', indentation = '2', sort_keys = false, json_lines = false } = args;
+    const source = json.replace(/^\ufeff/, '');
+    const parsed = parseJson(source, json_lines);
+    const value = sort_keys ? sortJson(parsed) : parsed;
+    const display = { tree: 'Tree', table: 'Table', schema: 'Schema', yaml: 'YAML', csv: 'CSV' }[operation] || 'Raw';
+    const spacing = indentation === 'tab' ? '\t' : Number(indentation);
+    const raw = operation === 'format' || operation === 'minify'
+      ? formatJson(value, operation === 'minify' ? 0 : spacing, false, json_lines)
+      : source;
+    let text = raw;
+    if (operation === 'validate') text = 'Valid JSON.';
+    if (operation === 'schema') text = JSON.stringify(inferSchema(value), null, 2);
+    if (operation === 'yaml') text = (await import('yaml')).stringify(value);
+    if (operation === 'csv') {
+      const rows = asRows(value);
+      const headers = [...new Set(rows.flatMap(row => Object.keys(row)))];
+      const { default: Papa } = await import('papaparse');
+      text = Papa.unparse({ fields: headers, data: rows.map(row => headers.map(key => asCell(row[key]))) });
+    }
+    if (signal.aborted) return { status: 'cancelled' };
+    setRaw(display === 'Raw' ? raw : formatJson(value, spacing, false, json_lines));
+    setTab(display); setIndent(indentation); setOrdered(sort_keys); setJsonl(json_lines); setFileError('');
+    return { status: 'ok', view: display, ...textResult(text) };
+  });
+
   useEffect(() => {
     let active = true;
     setConverted('');
