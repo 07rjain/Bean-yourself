@@ -1,0 +1,492 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  Archive, ArrowDownToLine, ArrowLeft, ArrowRight, BriefcaseBusiness, Calculator, ChevronRight,
+  Clipboard, Clock3, Code2, Database, File, FileText, House, Image, Menu, Moon, Palette, Plus,
+  Search, Settings, Shield, Star, Sun, Tv, Type, X, MessageCircle, PanelLeftClose, FolderOpen,
+  CodeXml, Copy, PackageOpen, Check, SlidersHorizontal, Command, Layers3,
+} from 'lucide-react';
+import '@fontsource-variable/inter';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/600.css';
+import './style.css';
+import { allTools, byCategory, categories, quickActions, suggestions, toolsBySlug, toolUrl } from './catalog.js';
+import { bytes } from './engines/common.js';
+import { loadEngine } from './engine-registry.js';
+
+const icons = { images: Image, pdf: FileText, data: Database, developer: Code2, text: Type, design: Palette, files: Archive, utilities: Calculator, business: BriefcaseBusiness, social: MessageCircle, security: Shield, media: Tv };
+const labels = { '/': 'Dashboard', '/recent/': 'Recent files', '/favorites/': 'Favorites', '/privacy/': 'Privacy', '/settings/': 'Settings', '/about/': 'About this project' };
+const preferred = ['screenshot-studio', 'pdf-studio', 'json-studio', 'regex-tester', 'diff-checker', 'qr-generator', 'uuid-generator', 'timestamp-converter'];
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const normalizeRoute = path => path.replace(/\/?$/, '/');
+const routePath = () => normalizeRoute(base && location.pathname.startsWith(base + '/') ? location.pathname.slice(base.length) : location.pathname === base ? '/' : location.pathname);
+const read = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem('jellykit-' + key)) ?? fallback; } catch { return fallback; }
+};
+function useStored(key, fallback) {
+  const [value, set] = useState(() => read(key, fallback));
+  useEffect(() => { try { localStorage.setItem('jellykit-' + key, JSON.stringify(value)); } catch { /* Storage is optional. */ } }, [key, value]);
+  return [value, set];
+}
+
+function CategoryIcon({ name, className = '' }) {
+  const Icon = icons[name] || File;
+  return <span className={'category-icon ' + className} style={{ '--accent': categories[name]?.[2] }}><Icon /></span>;
+}
+function Hotkey({ code }) {
+  return <span className="hotkey"><kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}</kbd><kbd>{code}</kbd></span>;
+}
+function Link({ to, nav, children, ...props }) {
+  return <a href={base + to} {...props} onClick={event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    nav(to);
+    props.onClick?.(event);
+  }}>{children}</a>;
+}
+
+function App() {
+  const [path, setPath] = useState(routePath);
+  const [favorites, setFavorites] = useStored('favorites', []);
+  const [history, setHistory] = useStored('recent', []);
+  const [theme, setTheme] = useStored('theme', 'dark');
+  const [collapsed, setCollapsed] = useStored('sidebar-collapsed', false);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [pending, setPending] = useState([]);
+  const [input, setInput] = useState([]);
+  const [message, setMessage] = useState('');
+  const [loaded, setLoaded] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const dropDepth = useRef(0);
+  const picker = useRef(null);
+  const scroll = useRef(null);
+  const parts = path.split('/');
+  const tool = parts[1] === 'tools' ? toolsBySlug[parts[2]] : null;
+  const category = tool?.category || (categories[parts[1]] ? parts[1] : '');
+  const displayName = tool?.name || categories[category]?.[0] || labels[path] || 'Page not found';
+  const engine = tool && loaded?.slug === tool.slug ? loaded.engine : null;
+  const engineError = tool && loaded?.slug === tool.slug ? loaded.error : '';
+  useEffect(() => {
+    if (!tool) return;
+    let active = true;
+    loadEngine(tool).then(engine => {
+      if (active) setLoaded({ slug: tool.slug, engine, error: engine ? '' : 'This tool could not be found in the build.' });
+    }).catch(() => {
+      if (active) setLoaded({ slug: tool.slug, error: 'Could not load this tool. Refresh the page to try again.' });
+    });
+    return () => { active = false; };
+  }, [tool]);
+
+  function nav(to, files = []) {
+    const next = normalizeRoute(to);
+    if (path !== next) window.history.pushState(null, '', base + next);
+    setPath(next);
+    setInput(files);
+    setPending([]);
+    setSearch(false);
+    setMobileMenu(false);
+    scroll.current?.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    const onPop = () => { setPath(routePath()); setInput([]); setSearch(false); setPending([]); };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useEffect(() => {
+    document.title = path === '/' ? 'JellyKit Community · Browser-local tools' : displayName + ' · JellyKit Community';
+  }, [path, displayName]);
+  useEffect(() => {
+    const system = matchMedia('(prefers-color-scheme: light)');
+    const update = () => { document.documentElement.dataset.theme = theme === 'system' ? (system.matches ? 'light' : 'dark') : theme; };
+    update();
+    system.addEventListener('change', update);
+    return () => system.removeEventListener('change', update);
+  }, [theme]);
+  useEffect(() => {
+    if (!message) return;
+    const id = setTimeout(() => setMessage(''), 3500);
+    return () => clearTimeout(id);
+  }, [message]);
+
+  function remember(files) {
+    const items = files.map(file => ({ name: file.name, size: file.size, type: file.type, lastOpened: Date.now() }));
+    setHistory(current => [...items, ...current.filter(x => !items.some(y => x.name === y.name && x.size === y.size))].slice(0, 25));
+  }
+  function receive(files, keepTool = false) {
+    const items = Array.from(files ?? []);
+    if (!items.length) return;
+    remember(items);
+    if (keepTool && engine && (engine.fields?.some(field => field.type === 'file' || field.type === 'textarea') || engine.Component)) setInput(items);
+    else setPending(items);
+  }
+  async function paste() {
+    try {
+      if (navigator.clipboard.read) {
+        const items = await navigator.clipboard.read();
+        const files = [];
+        for (const [index, item] of items.entries()) {
+          const type = item.types.find(value => value.startsWith('image/')) || item.types.find(value => value === 'text/plain');
+          if (type) {
+            const blob = await item.getType(type);
+            const ext = type.startsWith('image/') ? type.slice(6) : (/^\s*[\[{]/.test(await blob.text()) ? 'json' : 'txt');
+            files.push(new File([blob], `clipboard-${index + 1}.${ext}`, { type }));
+          }
+        }
+        if (files.length) { receive(files, true); return; }
+      }
+      const value = await navigator.clipboard.readText();
+      if (value) receive([pastedFile(value)], true);
+      else setMessage('Clipboard is empty.');
+    } catch { setMessage('Use the paste shortcut or drop the file here.'); }
+  }
+  function pastedFile(value) {
+    const isJson = /^\s*[\[{]/.test(value);
+    return new File([value], isJson ? 'clipboard.json' : 'clipboard.txt', { type: isJson ? 'application/json' : 'text/plain' });
+  }
+  useEffect(() => {
+    function shortcuts(event) {
+      if (event.key === 'Escape') { setSearch(false); setPending([]); setMobileMenu(false); }
+      if (!event.metaKey && !event.ctrlKey) return;
+      if (event.key.toLowerCase() === 'k') { event.preventDefault(); setSearch(open => !open); }
+      if (event.key.toLowerCase() === 'o') { event.preventDefault(); picker.current?.click(); }
+    }
+    function onPaste(event) {
+      if (event.target.closest?.('textarea,input,[contenteditable="true"]')) return;
+      const files = event.clipboardData?.files;
+      const value = event.clipboardData?.getData('text/plain');
+      if (files?.length) receive(files, true);
+      else if (value) receive([pastedFile(value)], true);
+    }
+    window.addEventListener('keydown', shortcuts);
+    window.addEventListener('paste', onPaste);
+    return () => { window.removeEventListener('keydown', shortcuts); window.removeEventListener('paste', onPaste); };
+  });
+  const isFavorite = slug => favorites.includes(slug);
+  const toggle = slug => setFavorites(current => current.includes(slug) ? current.filter(item => item !== slug) : [...current, slug]);
+  const cardProps = { nav, isFavorite, toggle };
+  const enabled = allTools.length;
+
+  return <div className={'app' + (collapsed ? ' collapsed' : '')}
+    onDragEnter={event => { if (!Array.from(event.dataTransfer.types).includes('Files')) return; event.preventDefault(); dropDepth.current++; setDragging(true); }}
+    onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+    onDragLeave={() => { if (dropDepth.current > 0) dropDepth.current--; if (!dropDepth.current) setDragging(false); }}
+    onDrop={event => { event.preventDefault(); dropDepth.current = 0; setDragging(false); receive(event.dataTransfer.files, true); }}>
+    <a className="skip" href="#main">Skip to content</a>
+    <input ref={picker} type="file" multiple hidden onChange={event => { receive(event.target.files, true); event.target.value = ''; }} />
+    <aside className={'sidebar' + (mobileMenu ? ' mobile-open' : '')} aria-label="Sidebar">
+      <div className="sidebar-brand">
+        <Link nav={nav} to="/" className="brand"><img src={base + "/mark.svg"} alt="" /><span>JELLYKIT</span></Link>
+        <button className="icon bare collapse" aria-label="Toggle sidebar" onClick={() => setCollapsed(!collapsed)}><PanelLeftClose size={17} /></button>
+        <button className="icon bare mobile-close" aria-label="Close menu" onClick={() => setMobileMenu(false)}><X size={20} /></button>
+      </div>
+      <div className="sidebar-body">
+        <button className="btn side-search" aria-label="Search everything" title="Search everything" onClick={() => setSearch(true)}><Search size={16}/><span>Search everything</span><Hotkey code="K"/></button>
+        <nav className="primary-nav">
+          {[['/', House, 'Home'], ['/recent/', Clock3, 'Recent'], ['/favorites/', Star, 'Favorites']].map(([to, Icon, name]) =>
+            <Link key={to} to={to} nav={nav} title={name} className={'nav-link' + (path === to ? ' current' : '')} aria-current={path === to ? 'page' : undefined}><Icon size={17}/><span>{name}</span></Link>)}
+        </nav>
+        <p className="eyebrow side-label">Tools</p>
+        <nav className="category-nav">
+          {Object.entries(categories).map(([id, [name, , color]]) =>
+            <div key={id} style={{ '--accent': color }}>
+              <Link to={'/' + id + '/'} nav={nav} title={name} className={'nav-link' + (category === id ? ' category-current' : '')}><CategoryIcon name={id} /><span>{name}</span><small>{byCategory[id].length}</small><ChevronRight size={13} className="chevron"/></Link>
+              {category === id && !collapsed && <div className="nav-sub">{byCategory[id].slice(0, 2).map(item =>
+                <Link key={item.slug} nav={nav} to={toolUrl(item.slug)}>{item.name}</Link>)}
+                {tool && <Link nav={nav} to={'/' + id + '/'}>Browse all {byCategory[id].length} →</Link>}</div>}
+            </div>)}
+        </nav>
+      </div>
+      <nav className="sidebar-footer">
+        {[['/about/', CodeXml, 'Open source'], ['/privacy/', Shield, 'Privacy'], ['/settings/', Settings, 'Settings']].map(([to, Icon, name]) =>
+          <Link nav={nav} to={to} title={name} key={to} className={'nav-link' + (path === to ? ' current' : '')}><Icon size={17}/><span>{name}</span></Link>)}
+      </nav>
+    </aside>
+    <div className="content">
+      <header className="bar">
+        <button className="icon bare mobile-close" aria-label="Open menu" onClick={() => setMobileMenu(!mobileMenu)}><Menu size={21}/></button>
+        {tool ? <>
+          <CategoryIcon name={category} className="header-category"/>
+          <div className="bar-title"><Link nav={nav} to={'/' + category + '/'} className="eyebrow">{categories[category][0]}</Link><strong>{tool.name}</strong></div>
+          <button className={'icon bare favorite' + (isFavorite(tool.slug) ? ' saved' : '')} aria-pressed={isFavorite(tool.slug)} aria-label={isFavorite(tool.slug) ? 'Remove favorite' : 'Add favorite'} onClick={() => toggle(tool.slug)}><Star size={18}/></button>
+        </> : <>
+          <span className="eyebrow">{displayName}</span>
+          {path === '/' && <div className="top-shortcuts">
+            <button onClick={() => setSearch(true)}><Hotkey code="K"/> search</button>
+            <button onClick={() => picker.current?.click()}><Hotkey code="O"/> open a file</button>
+            <button onClick={paste}><Hotkey code="V"/> paste</button>
+          </div>}
+        </>}
+        <div className="bar-actions">
+          <span className="local badge"><i /> Local</span>
+          <button className="icon boxed" aria-label="Toggle light or dark theme" onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}>{document.documentElement.dataset.theme === 'light' ? <Moon size={16}/> : <Sun size={16}/>}</button>
+          <Link nav={nav} to="/settings/" className="icon boxed settings-icon" aria-label="Settings"><Settings size={16}/></Link>
+        </div>
+      </header>
+      <main id="main" ref={scroll} tabIndex={-1}>
+        {path === '/' ? <Dashboard {...cardProps} enabled={enabled} history={history} favorites={favorites} picker={picker} paste={paste}/>
+          : tool ? <ToolPage key={tool.slug} tool={tool} engine={engine} error={engineError} incoming={input} remember={remember} notify={setMessage} {...cardProps}/>
+          : category ? <CategoryPage key={category} name={category} {...cardProps}/>
+          : path === '/favorites/' ? <div className="shell"><h1>Favorites</h1>{favorites.length ? <div className="tool-grid">{favorites.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} {...cardProps}/>)}</div> : <Empty icon={Star} title="Pin your favorite tools" copy="Use a tool’s star button to save it here."/>}</div>
+          : path === '/recent/' ? <div className="shell"><div className="section-title"><h1>Recent files</h1>{history.length > 0 && <button className="btn" onClick={() => setHistory([])}>Clear history</button>}</div><Recents history={history} /></div>
+          : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section></div>
+          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p></div>
+          : path === '/about/' ? <div className="shell narrow prose"><h1>JellyKit Community</h1><p>An independent, MIT-licensed recreation of the browser-local Jellykit toolbox.</p><p>{enabled} tools are implemented. The full {allTools.length}-tool reference catalog is available for comparison. Tool controls, some export formats, and browser support can differ from the original site.</p><p><a href="https://github.com/07rjain/jellykit-community" rel="noreferrer">Source and issue tracker</a></p><p><a href="https://jellykit.site/" rel="noreferrer">Original Jellykit website</a></p></div>
+          : <div className="shell"><h1>Page not found</h1><Link className="btn" nav={nav} to="/"><ArrowLeft size={16}/> Return home</Link></div>}
+      </main>
+    </div>
+    {dragging && <div className="drag-shade"><PackageOpen size={52}/> Drop files to open</div>}
+    {search && <SearchDialog close={() => setSearch(false)} nav={nav}/>}
+    {pending.length > 0 && <Dialog close={() => setPending([])} title={pending.length === 1 ? pending[0].name : pending.length + ' files'}>
+      <p className="muted">Choose what to do with {pending.length === 1 ? `this ${bytes(pending[0].size)} file` : 'these files'}.</p>
+      <div className="option-list">{suggestions(pending[0]).filter(slug => toolsBySlug[slug]).concat('file-inspector').filter((slug, index, list) => list.indexOf(slug) === index && toolsBySlug[slug]).map(slug => (
+        <button key={slug} onClick={() => nav(toolUrl(slug), pending)}><CategoryIcon name={toolsBySlug[slug].category}/><span>{toolsBySlug[slug].name}<small>{toolsBySlug[slug].description}</small></span><ArrowRight size={16}/></button>
+      ))}</div>
+    </Dialog>}
+    {message && <div className="toast" role="status">{message}</div>}
+  </div>;
+}
+
+function Dashboard({ nav, enabled, history, favorites, picker, paste, ...cards }) {
+  const props = { nav, ...cards };
+  return <div className="shell dashboard">
+    <div className="hero-grid">
+      <section>
+        <p className="eyebrow hero-label"><i/> JellyKit · Runs in your browser</p>
+        <h1>Everything<br/>you need.<small>Right in your <mark>browser.</mark></small></h1>
+        <p className="intro">Images. PDFs. Data. Code. Files. <strong>All processed directly inside your browser,</strong> so your files stay on this device.</p>
+        <section className="drop-card" aria-label="Universal drop">
+          <div className="drop-top"><div className="drop-plus"><Plus size={36} strokeWidth={3}/></div><span className="badge">Universal drop</span></div>
+          <h2>Drop anything</h2><p>Choose a file and pick a tool.</p>
+          <div className="drop-actions"><button className="btn primary" onClick={() => picker.current?.click()}>Choose file</button><button className="btn pale" onClick={paste}><Clipboard size={16}/> Paste <Hotkey code="V"/></button></div>
+          <p className="eyebrow drop-caption"><i/> Processing stays on this device</p>
+        </section>
+        <div className="stats">
+          <div><small>Available tools</small><strong>{enabled}</strong></div>
+          <div><small>Categories</small><strong>{Object.keys(categories).length}</strong></div>
+          <div><small>Uploads</small><strong>0</strong></div>
+        </div>
+      </section>
+      <section className="featured">
+        <div className="status-card"><span className="stamp"><Code2 size={20}/></span><strong>Open-source toolbox</strong><Link to="/about/" nav={nav}>About <ArrowRight size={14}/></Link></div>
+        <p className="eyebrow">Featured tools</p>
+        <div className="featured-grid">{preferred.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} compact {...props}/>)}</div>
+      </section>
+    </div>
+    <section className="home-section">
+      <h2>Quick actions</h2><div className="quick-grid">{quickActions.map(slug => <Link key={slug} nav={nav} to={toolUrl(slug)} className="btn"><CategoryIcon name={toolsBySlug[slug]?.category}/>{toolsBySlug[slug]?.name}</Link>)}</div>
+    </section>
+    <div className="split-section">
+      <section className="home-section"><div className="section-title"><h2>Recent files</h2><Link nav={nav} to="/recent/" className="eyebrow">All →</Link></div><Recents history={history.slice(0, 3)}/></section>
+      <section className="home-section"><h2>Your tools</h2>{favorites.length ? <div className="quick-grid">{favorites.slice(0, 6).map(slug => <Link className="btn" nav={nav} to={toolUrl(slug)} key={slug}>{toolsBySlug[slug]?.name}</Link>)}</div> : <Empty icon={Star} title="Pin your favorites" copy="Tap the star on any tool to keep it here."/>}</section>
+    </div>
+    <section className="home-section">
+      <h2>Browse categories</h2>
+      <div className="category-grid">{Object.entries(categories).map(([id, [name,,color]]) => <Link key={id} to={'/' + id + '/'} nav={nav} className="category-tile" style={{ '--accent':color }}><CategoryIcon name={id}/><strong>{name}</strong><ArrowRight size={16}/></Link>)}</div>
+    </section>
+    {Object.entries(categories).map(([id, [name, desc, color]]) => <section key={id} className="home-section category-section" style={{'--accent':color}}>
+      <div className="section-title"><div><h2>{name} tools</h2><p className="muted">{desc}</p></div><Link to={'/' + id + '/'} nav={nav} className="btn">Browse {name} <ArrowRight size={15}/></Link></div>
+      <div className="tool-grid">{byCategory[id].slice(0, 6).map(item => <ToolCard key={item.slug} item={item} {...props}/>)}</div>
+    </section>)}
+    <footer><Link nav={nav} to="/privacy/">Privacy</Link><Link nav={nav} to="/about/">About JellyKit Community</Link><span>Works locally in your browser.</span></footer>
+  </div>;
+}
+
+function Recents({ history }) {
+  if (!history.length) return <Empty icon={Clock3} title="Nothing here yet" copy="Filenames appear here when you open local files." />;
+  return <ul className="recents">{history.map(item => <li key={item.name + item.size}><File size={18}/><span>{item.name}</span><small>{bytes(item.size)}</small></li>)}</ul>;
+}
+function Empty({ icon: Icon, title, copy }) {
+  return <div className="empty"><Icon size={24}/><strong>{title}</strong><p>{copy}</p></div>;
+}
+function ToolCard({ item, nav, isFavorite, toggle, compact }) {
+  return <article className={'tool-card' + (compact ? ' compact' : '')}>
+    <Link nav={nav} to={toolUrl(item.slug)} className="tool-link">
+      <CategoryIcon name={item.category}/><div><h3>{item.name}</h3><p>{item.description}</p></div><ArrowRight size={16} className="card-arrow"/>
+    </Link>
+    {!compact && <button className={'favorite icon bare' + (isFavorite(item.slug) ? ' saved' : '')} aria-label={(isFavorite(item.slug) ? 'Remove favorite ' : 'Add favorite ') + item.name} aria-pressed={isFavorite(item.slug)} onClick={() => toggle(item.slug)}><Star size={16}/></button>}
+  </article>;
+}
+function CategoryPage({ name, ...props }) {
+  const [query, setQuery] = useState('');
+  const [label, desc, color] = categories[name];
+  const items = byCategory[name].filter(item => matches(item, query));
+  return <div className="shell category-page" style={{ '--accent': color }}>
+    <div className="category-hero"><CategoryIcon name={name}/><h1>{label} tools</h1><p>{desc}</p></div>
+    <div className="filters"><label className="search-field"><Search size={18}/><input aria-label={`Search ${label} tools`} placeholder={`Search ${label} tools`} type="search" value={query} onChange={e => setQuery(e.target.value)}/></label>
+      <span className="eyebrow">{items.length} tools</span></div>
+    <div className="tool-grid">{items.map(item => <ToolCard key={item.slug} item={item} {...props}/>)}</div>
+    {!items.length && <Empty icon={Search} title="No matching tools" copy="Try a different search term."/>}
+  </div>;
+}
+function matches(item, query) {
+  const hay = (item.name + ' ' + item.description + ' ' + item.slug + ' ' + (categories[item.category]?.[0] || '')).toLowerCase();
+  return query.toLowerCase().trim().split(/\s+/).every(word => hay.includes(word));
+}
+
+function Dialog({ title, children, close }) {
+  const box = useRef(null);
+  const before = useRef(document.activeElement);
+  useEffect(() => {
+    const node = box.current;
+    const first = node?.querySelector('[data-autofocus], button');
+    first?.focus();
+    return () => before.current?.focus();
+  }, []);
+  return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
+    <section className="modal panel" role="dialog" aria-modal="true" aria-label={title} ref={box} onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); close(); }
+      if (event.key !== 'Tab') return;
+      const focus = [...box.current.querySelectorAll('button:not(:disabled), input:not(:disabled), a[href], select')];
+      const index = focus.indexOf(document.activeElement);
+      if (event.shiftKey && index === 0) { event.preventDefault(); focus.at(-1)?.focus(); }
+      if (!event.shiftKey && index === focus.length - 1) { event.preventDefault(); focus[0]?.focus(); }
+    }}>
+      <div className="section-title"><h2>{title}</h2><button className="icon boxed" aria-label="Close dialog" onClick={close}><X size={19}/></button></div>
+      {children}
+    </section>
+  </div>;
+}
+function SearchDialog({ close, nav }) {
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const options = (query.trim() ? allTools.filter(item => matches(item, query)).sort((a,b) => {
+    const score = item => (item.name.toLowerCase().startsWith(query.toLowerCase()) ? 2 : 0);
+    return score(b) - score(a);
+  }).slice(0, 30) : quickActions.map(slug => toolsBySlug[slug])).filter(Boolean);
+  return <Dialog title="Search everything" close={close}>
+    <label className="search-field"><Search size={20}/><input data-autofocus type="search" placeholder="Search by tool, file type or task" aria-label="Search all tools" value={query} onChange={event => { setQuery(event.target.value); setActive(0); }}
+      onKeyDown={event => {
+        if (event.key === 'Enter' && options[active]) { event.preventDefault(); nav(toolUrl(options[active].slug)); }
+        if (['ArrowDown','ArrowUp'].includes(event.key)) { event.preventDefault(); const next = Math.max(0, Math.min(options.length - 1, active + (event.key === 'ArrowDown' ? 1 : -1))); setActive(next); document.getElementById('search-result-' + next)?.scrollIntoView({ block: 'nearest' }); }
+      }}/></label>
+    <div className="option-list">{options.map((item, index) => <Link id={'search-result-' + index} className={index === active ? 'highlighted' : ''} key={item.slug} nav={nav} to={toolUrl(item.slug)}>
+      <CategoryIcon name={item.category}/><span>{item.name}<small>{item.description}</small></span><ArrowRight size={15}/>
+    </Link>)}</div>
+    {!options.length && <p className="muted">No matching tools.</p>}
+  </Dialog>;
+}
+
+function ToolPage({ tool, engine, error, incoming, remember, notify, ...cards }) {
+  const related = byCategory[tool.category]?.filter(item => item.slug !== tool.slug).slice(0, 5) || [];
+  const [showRelated, setShowRelated] = useState(false);
+  const Component = engine?.Component;
+  return <div className={Component ? 'custom-workspace' : 'shell tool-workspace'} style={{ '--accent': categories[tool.category]?.[2] }}>
+    {Component ? <Component tool={tool} incoming={incoming} remember={remember} notify={notify}/> :
+      <>
+        <div className="tool-heading"><CategoryIcon name={tool.category}/><div><h1>{tool.name}</h1><p className="muted">{tool.description}</p></div></div>
+        {engine ? <EngineForm tool={tool} engine={engine} incoming={incoming} remember={remember} notify={notify}/> :
+          error ? <p className="error" role="alert">{error}</p> : <div className="panel" role="status">Loading tool…</div>}
+      </>}
+    {related.length > 0 && <section className="related shell">
+      <button className="btn" aria-expanded={showRelated} onClick={() => setShowRelated(!showRelated)}><Layers3 size={15}/> Related tools</button>
+      {showRelated && <div className="tool-grid">{related.map(item => <ToolCard key={item.slug} item={item} {...cards}/>)}</div>}
+    </section>}
+  </div>;
+}
+
+const defaults = fields => Object.fromEntries(fields.map(field => [field.name, field.type === 'file' ? [] : field.default ?? (field.type === 'checkbox' ? false : '')]));
+function EngineForm({ tool, engine, incoming, remember, notify }) {
+  const [values, setValues] = useState(() => defaults(engine.fields));
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileField = engine.fields.find(field => field.type === 'file');
+  const textField = engine.fields.find(field => field.type === 'textarea');
+  useEffect(() => {
+    if (!incoming.length) return;
+    if (fileField) setValues(current => ({ ...current, [fileField.name]: fileField.multiple ? incoming : incoming.slice(0, 1) }));
+    else if (textField) {
+      let active = true;
+      incoming[0].text().then(value => { if (active) setValues(current => ({ ...current, [textField.name]: value })); }).catch(e => { if (active) setError(e.message); });
+      return () => { active = false; };
+    }
+  }, [incoming, fileField, textField]);
+
+  async function run(event) {
+    event.preventDefault();
+    setError(''); setBusy(true); setResult(null);
+    try {
+      const processed = await engine.run(values);
+      setResult(processed ?? '');
+    } catch (e) { setError(e?.message || String(e)); }
+    finally { setBusy(false); }
+  }
+  const action = engine.action || (/^(image-convert|audio-converter|video-converter)$/.test(tool.slug) ? 'Convert' : tool.slug === 'pdf-merge' ? 'Merge PDF' : tool.slug === 'pdf-split' ? 'Split PDF' : tool.slug === 'pdf-compress' || tool.slug === 'image-compress' ? 'Compress' : /generator|zip-create/.test(tool.slug) ? 'Generate' : 'Run tool');
+
+  return <div className="workspace-grid">
+    <form className="panel stack" onSubmit={run}>
+      <div className="section-title"><h2>Input</h2><button type="button" className="quiet" onClick={() => { setValues(defaults(engine.fields)); setResult(null); setError(''); }}>Reset</button></div>
+      {engine.fields.map(field => <Field key={field.name} field={field} value={values[field.name]}
+        change={value => { setValues(current => ({ ...current, [field.name]: value })); if (field.type === 'file' && value.length) remember(value); }}/>
+      )}
+      <div className="form-actions"><button type="submit" className="btn accent" disabled={busy}>{busy ? 'Working…' : action} <ArrowRight size={16}/></button></div>
+    </form>
+    <section className="panel stack result-panel" aria-live="polite">
+      <div className="section-title"><h2>Result</h2><span className="eyebrow"><i/> Browser-local</span></div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {busy && <p className="muted">Processing on this device…</p>}
+      {!busy && result === null && !error && <Empty icon={PackageOpen} title="Results appear here" copy="Enter your input and run the tool."/>}
+      {result !== null && (Array.isArray(result) ? result.map((file, index) => <ResultFile key={file.name + index} file={file} notify={notify}/>) :
+        <ResultText value={typeof result === 'string' ? result : JSON.stringify(result, null, 2)} notify={notify}/>)}
+    </section>
+  </div>;
+}
+
+function Field({ field, value, change }) {
+  const props = { name: field.name, id: 'field-' + field.name, required: field.required };
+  if (field.type === 'file') return <div className="field">
+    <label className="file-picker" htmlFor={props.id}><FolderOpen size={22}/><span>{field.label}</span><small>{field.multiple ? 'Select one or more files' : 'Select a local file'}</small>
+      <input {...props} required={false} type="file" accept={field.accept} multiple={field.multiple} webkitdirectory={field.directory ? '' : undefined} onChange={event => { change(Array.from(event.target.files)); event.target.value = ''; }}/>
+    </label>
+    {value?.length > 0 && <ul className="file-list">{value.map((file, index) => <li key={file.name + index}><File size={15}/><span>{file.name}</span><small>{bytes(file.size)}</small><button type="button" className="icon bare" aria-label={'Remove ' + file.name} onClick={() => change(value.filter((_, position) => position !== index))}><X size={15}/></button></li>)}</ul>}
+  </div>;
+  if (field.type === 'checkbox') return <label className="check"><input {...props} type="checkbox" checked={Boolean(value)} onChange={event => change(event.target.checked)}/>{field.label}</label>;
+  return <label className="field" htmlFor={props.id}><span>{field.label}</span>
+    {field.type === 'textarea' ? <textarea {...props} value={value} rows={field.rows || 7} spellCheck={false} placeholder={field.placeholder} onChange={event => change(event.target.value)}/>
+      : field.type === 'select' ? <select {...props} value={value} onChange={event => change(event.target.value)}>{field.options.map(option => typeof option === 'string' || typeof option === 'number' ? <option key={option}>{option}</option> : <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+      : <input {...props} type={field.type} value={value} min={field.min} max={field.max} step={field.type === 'number' ? field.step || 'any' : undefined} placeholder={field.placeholder} onChange={event => change(field.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value)}/>}
+  </label>;
+}
+
+export function saveDownload(name, blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = name;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+export async function copyText(value, notify) {
+  try { await navigator.clipboard.writeText(value); notify?.('Copied to clipboard.'); }
+  catch { notify?.('Clipboard access is unavailable. Select the result to copy it.'); }
+}
+function ResultFile({ file, notify }) {
+  const [url, setUrl] = useState('');
+  const type = file.blob?.type || '';
+  const srcdoc = file.html == null ? '' : '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; script-src ' +
+    (file.scripts ? "\'unsafe-inline\'" : "\'none\'") + '; base-uri \'none\'; form-action \'none\'">' +
+    String(file.html).replace(/<meta\b[^>]*>/gi, '');
+  useEffect(() => {
+    setUrl('');
+    if (!file.blob || !(type.startsWith('image/') || type.startsWith('video/') || type.startsWith('audio/') || type === 'application/pdf')) return;
+    const url = URL.createObjectURL(file.blob);
+    setUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file.blob, type]);
+  const preview = typeof file.preview === 'string' && /^(data:image\/|blob:)/.test(file.preview) ? file.preview : '';
+  return <div className="output">
+    {srcdoc && <iframe className="safe-preview" title={file.name || 'Preview'} sandbox={file.scripts ? 'allow-scripts' : ''} srcDoc={srcdoc}/>}
+    {(preview || (url && type.startsWith('image/'))) && <img className="output-preview" src={preview || url} alt={file.name || 'Result preview'}/>}
+    {url && type.startsWith('audio/') && <audio src={url} controls/>}
+    {url && type.startsWith('video/') && <video src={url} controls/>}
+    {url && type === 'application/pdf' && <object data={url} type={type} className="pdf-preview" aria-label={file.name}/>}
+    {file.text != null && <ResultText value={String(file.text)} notify={notify}/>}
+    {file.blob && <button type="button" className="btn" onClick={() => saveDownload(file.name || 'result', file.blob)}><ArrowDownToLine size={17}/> {file.name || 'Download'} <small>{bytes(file.blob.size)}</small></button>}
+  </div>;
+}
+function ResultText({ value, notify }) {
+  return <div className="text-result"><pre>{value === '' ? '(empty result)' : value}</pre>
+    <button className="btn" type="button" onClick={() => copyText(value, notify)}><Copy size={14}/> Copy</button></div>;
+}
+
+createRoot(document.getElementById('root')).render(<App/>);
