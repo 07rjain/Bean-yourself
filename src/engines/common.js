@@ -9,9 +9,12 @@ export const pretty = value => JSON.stringify(value, null, 2);
 export const bytes = size => size < 1024 ? `${size} B` : size < 1048576 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1048576).toFixed(1)} MB`;
 export const utf = value => new TextEncoder().encode(value);
 export const fromUtf = value => new TextDecoder().decode(value);
-export const hex = value => Array.from(new Uint8Array(value.buffer ?? value), byte => byte.toString(16).padStart(2, '0')).join('');
+const view = value => ArrayBuffer.isView(value)
+  ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+  : new Uint8Array(value);
+export const hex = value => Array.from(view(value), byte => byte.toString(16).padStart(2, '0')).join('');
 export const b64 = value => {
-  const array = new Uint8Array(value.buffer ?? value);
+  const array = view(value);
   let result = '';
   for (let offset = 0; offset < array.length; offset += 16384) {
     result += String.fromCharCode(...array.subarray(offset, offset + 16384));

@@ -275,7 +275,26 @@ export const filesSecurity = {
     const publicRaw=await crypto.subtle.exportKey('raw',pair.publicKey);
     const keyData=new Blob([encodePart('ssh-ed25519'),encodePart(publicRaw)]);
     const publicText='ssh-ed25519 '+b64(await keyData.arrayBuffer())+' '+comment.replace(/[\r\n]/g,' ')+'\n';
-    const privateBytes=await crypto.subtle.exportKey('pkcs8',pair.privateKey);
-    return [...output('id_ed25519.pub',publicText),...output('id_ed25519.pem',pem('PRIVATE KEY',privateBytes))];
+    const secret = fromB64((await crypto.subtle.exportKey('jwk', pair.privateKey)).d);
+    const check = crypto.getRandomValues(new Uint32Array(1))[0];
+    const uint32 = value => {
+      const field = new Uint8Array(4);
+      new DataView(field.buffer).setUint32(0, value);
+      return field;
+    };
+    const combined = new Uint8Array(64);
+    combined.set(secret);
+    combined.set(new Uint8Array(publicRaw), 32);
+    const privateBlock = new Blob([
+      uint32(check), uint32(check), encodePart('ssh-ed25519'), encodePart(publicRaw),
+      encodePart(combined), encodePart(comment.replace(/[\r\n]/g, ' ')),
+    ]);
+    const padding = Uint8Array.from({ length: 8 - privateBlock.size % 8 }, (_, index) => index + 1);
+    const packed = await new Blob([
+      'openssh-key-v1\0', encodePart('none'), encodePart('none'), encodePart(''),
+      uint32(1), encodePart(await keyData.arrayBuffer()),
+      encodePart(await new Blob([privateBlock, padding]).arrayBuffer()),
+    ]).arrayBuffer();
+    return [...output('id_ed25519.pub', publicText), ...output('id_ed25519', pem('OPENSSH PRIVATE KEY', packed))];
   }},
 };

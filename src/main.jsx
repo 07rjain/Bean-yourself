@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Archive, ArrowDownToLine, ArrowLeft, ArrowRight, BriefcaseBusiness, Calculator, ChevronRight,
+  Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, BriefcaseBusiness, Calculator, ChevronRight,
   Clipboard, Clock3, Code2, Database, File, FileText, House, Image, Menu, Moon, Palette, Plus,
   Search, Settings, Shield, Star, Sun, Tv, Type, X, MessageCircle, PanelLeftClose, FolderOpen,
-  CodeXml, Copy, PackageOpen, Check, SlidersHorizontal, Command, Layers3,
+  CodeXml, Copy, PackageOpen, Layers3,
 } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource/ibm-plex-mono/400.css';
@@ -434,12 +434,21 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
 }
 
 function Field({ field, value, change }) {
+  function reorder(from, to) {
+    const next = [...value];
+    [next[from], next[to]] = [next[to], next[from]];
+    change(next);
+  }
   const props = { name: field.name, id: 'field-' + field.name, required: field.required };
   if (field.type === 'file') return <div className="field">
     <label className="file-picker" htmlFor={props.id}><FolderOpen size={22}/><span>{field.label}</span><small>{field.multiple ? 'Select one or more files' : 'Select a local file'}</small>
       <input {...props} required={false} type="file" accept={field.accept} multiple={field.multiple} webkitdirectory={field.directory ? '' : undefined} onChange={event => { change(Array.from(event.target.files)); event.target.value = ''; }}/>
     </label>
-    {value?.length > 0 && <ul className="file-list">{value.map((file, index) => <li key={file.name + index}><File size={15}/><span>{file.name}</span><small>{bytes(file.size)}</small><button type="button" className="icon bare" aria-label={'Remove ' + file.name} onClick={() => change(value.filter((_, position) => position !== index))}><X size={15}/></button></li>)}</ul>}
+    {value?.length > 0 && <ul className="file-list">{value.map((file, index) => <li key={file.name + index}><File size={15}/><span>{file.name}</span><small>{bytes(file.size)}</small>
+      {value.length > 1 && <div className="file-order">
+        <button type="button" className="icon bare" disabled={index === 0} title="Move up" aria-label={'Move ' + file.name + ' up'} onClick={() => reorder(index, index - 1)}><ArrowUp size={14}/></button>
+        <button type="button" className="icon bare" disabled={index === value.length - 1} title="Move down" aria-label={'Move ' + file.name + ' down'} onClick={() => reorder(index, index + 1)}><ArrowDown size={14}/></button>
+      </div>}<button type="button" className="icon bare" aria-label={'Remove ' + file.name} onClick={() => change(value.filter((_, position) => position !== index))}><X size={15}/></button></li>)}</ul>}
   </div>;
   if (field.type === 'checkbox') return <label className="check"><input {...props} type="checkbox" checked={Boolean(value)} onChange={event => change(event.target.checked)}/>{field.label}</label>;
   return <label className="field" htmlFor={props.id}><span>{field.label}</span>

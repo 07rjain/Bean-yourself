@@ -28,7 +28,7 @@ The build produces a static site in `dist/`. Vercel can deploy it using the incl
 
 ## Test inputs
 
-[QA fixtures](qa/fixtures/README.md) include generated PNG, JPEG, PDF, JSON, CSV, audio and video files with expected results.
+[QA fixtures](qa/fixtures/README.md) include generated PNG, JPEG, PDF, JSON, CSV, audio and video files with expected results. See the [browser verification record](qa/README.md) for what was exercised.
 
 ## Attribution and license
 

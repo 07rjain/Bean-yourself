@@ -27,9 +27,14 @@ const specialCases = Object.fromEntries(Object.entries({
 }).flatMap(([engine, slugs]) => slugs.map(slug => [slug, engine])));
 
 const workspaces = {
+  'csv-studio': () => import('./csv-studio.jsx').then(module => ({ Component: module.CsvStudio })),
   'json-formatter': () => import('./json-studio.jsx').then(module => ({ Component: module.JsonStudio })),
   'json-studio': () => import('./json-studio.jsx').then(module => ({ Component: module.JsonStudio })),
   'keyboard-tester': () => import('./keyboard-tester.jsx').then(module => ({ Component: module.KeyboardTester })),
+  'pdf-viewer': () => import('./pdf-workspace.jsx').then(module => ({ Component: module.PdfReader })),
+  'pdf-presentation': () => import('./pdf-workspace.jsx').then(module => ({ Component: module.PdfReader })),
+  'pdf-organizer': () => import('./pdf-workspace.jsx').then(module => ({ Component: module.PdfOrganizer })),
+  'pdf-reorder': () => import('./pdf-workspace.jsx').then(module => ({ Component: module.PdfOrganizer })),
 };
 
 export async function loadEngine(tool) {
