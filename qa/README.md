@@ -49,3 +49,13 @@ console.table(results.filter(tool => tool.status !== 'pass'));
 ```
 
 The check visits each workspace in the current tab and replaces the workspace inputs with synthetic fixtures. Pass `{ slugs: ['pdf-sign', 'photo-editor'] }` to rerun selected tools. The [registration smoke check](webmcp-smoke.js) separately verifies tool discovery and unregistering on navigation. Camera, microphone, and screen capture use synthetic streams. The suite validates a representative workflow for each tool.
+
+## Competitor expansion
+
+The [catalog audit](competitor-audit.md) records the source inventories and open workflows. The full Chrome 156 native WebMCP sweep passed 703 routes, reopened 487 downloads, and reported zero page errors. Independent Chrome UI and native WebMCP each passed 46 PNG and APNG cases, 28 model viewer cases, and 27 cron cases. Checks included exact 16-bit streams, alpha operations, frame disposal, model geometry and texture placement, and repeated or skipped local cron times. Other checks compared PDF field geometry and signature coverage, PSD layers, spreadsheet cells, SQLite integrity, and image and audio samples.
+
+```js
+const { expansionSlugs, runBrowserSmoke } = await import('/qa/browser-smoke.js');
+const results = await runBrowserSmoke({ slugs: expansionSlugs });
+console.table(results.filter(tool => tool.status !== 'pass'));
+```

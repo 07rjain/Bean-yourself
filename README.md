@@ -1,6 +1,6 @@
 # JellyKit Community
 
-An independent, open-source toolbox for processing files and data in your browser. The reference catalog covers 546 tool URLs across images, PDFs, data, developer tools, text, design, files, utilities, business, social, security and media.
+An independent, open-source toolbox for processing files and data in your browser. It includes a 546-route reference catalog and additional tools based on the [browser tool catalog audit](qa/competitor-audit.md).
 
 ## Run locally
 
@@ -25,6 +25,7 @@ The build produces a static site in `dist/`. Vercel can deploy it using the incl
 - Image and video tools use Canvas, native codecs, WebAssembly and browser media APIs. Audio tools use Web Audio. PDF tools use PDF.js, pdf-lib and qpdf WebAssembly. Web Crypto performs encryption, hashing and key generation.
 - The host serves the app and its assets. Files are read in the browser and generated files are downloaded using local blob URLs. Hardware acceleration depends on the browser and device. HTTP Client is opt-in and sends requests to a URL you enter.
 - Some tools use shared input and result panels. Specialized layouts, option ranges, codecs and export formats can differ from the reference. Office-to-PDF conversion preserves common content but complex layouts may be simplified. Hardware recording depends on the platform and permissions.
+- English OCR loads its recognition model and worker from the app's origin. PDF-to-Word exports selectable text in an editable document. PDF-to-PowerPoint exports page images. Workbook splitting exports sheet cells and types.
 
 ## WebMCP
 
@@ -32,7 +33,7 @@ Use **Copy AI prompt** on the dashboard or a tool page, then paste the prompt in
 
 In a browser that supports WebMCP, an agent can call `find_tools` to search all tool routes and `open_tool` to open a workspace. Each workspace then exposes its own tool, such as `json_formatter`, `unit_converter`, or `pdf_merge`. The current tool unregisters when you leave its page. Agent inputs are validated and results appear in the existing UI.
 
-Choose local files and enter credentials in the workspace. WebMCP responses contain status and download counts for file operations and omit generated passwords and other secrets. The browser's normal camera, microphone, and screen permissions still apply. The HTTP Client requires a user to review and send a staged request.
+Choose local files and enter credentials in the workspace. File contents, credentials, and generated secrets stay in the workspace. WebMCP can return status, download counts, and workspace information such as 3D geometry bounds or image layer settings. The browser's normal camera, microphone, and screen permissions still apply. The HTTP Client requires a user to review and send a staged request.
 
 For local testing, enable `chrome://flags/#enable-webmcp-testing` in Chrome, then launch the app. Use **DevTools → Application → WebMCP** to inspect and call tools. For an HTTPS deployment that participates in the [Chrome WebMCP origin trial](https://developer.chrome.com/docs/ai/webmcp), set `JELLYKIT_WEBMCP_ORIGIN_TRIAL_TOKEN` to the token for that origin before running the build. Chrome's [WebMCP API update notes](https://developer.chrome.com/docs/ai/webmcp/updates) document version differences. The normal tool interface also works without WebMCP.
 
@@ -43,3 +44,5 @@ For local testing, enable `chrome://flags/#enable-webmcp-testing` in Chrome, the
 ## Attribution and license
 
 Abhinav Jha’s original browser toolbox informed the tool inventory and workflows. This project has an independent implementation and is unaffiliated with that site. The MIT license applies to this implementation. The reference route names and catalog descriptions are identified separately in `qa/reference-catalog.json`. Dependencies retain their own licenses.
+
+The HEIC decoder uses heic-to 1.6.7 and libheif. The MP3 encoder uses the breezystack distribution of lamejs 1.2.7. The upstream repositories provide source, LGPL-3.0 license text, and build instructions. [heic-to](https://github.com/hoppergee/heic-to) · [libheif](https://github.com/strukturag/libheif/tree/v1.23.7) · [lamejs distribution](https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7)

@@ -568,7 +568,7 @@ function ResultFile({ file, notify }) {
   const preview = typeof file.preview === 'string' && /^(data:image\/|blob:)/.test(file.preview) ? file.preview : '';
   return <div className="output">
     {srcdoc && <iframe className="safe-preview" title={file.name || 'Preview'} sandbox={file.scripts ? 'allow-scripts' : ''} srcDoc={srcdoc}/>}
-    {(preview || (url && type.startsWith('image/'))) && <img className="output-preview" src={preview || url} alt={file.name || 'Result preview'}/>}
+    {(preview || (url && file.preview !== false && type.startsWith('image/'))) && <img className="output-preview" src={preview || url} alt={file.name || 'Result preview'}/>}
     {url && type.startsWith('audio/') && <audio src={url} controls/>}
     {url && type.startsWith('video/') && <video src={url} controls/>}
     {url && type === 'application/pdf' && <object data={url} type={type} className="pdf-preview" aria-label={file.name}/>}

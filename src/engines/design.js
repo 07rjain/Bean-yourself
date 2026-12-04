@@ -1,5 +1,6 @@
 import Color from 'colorjs.io'
 import { area, escapeHtml, flag, number, pick, text } from './common.js'
+import { diagrams } from './diagrams.js'
 
 const color = (name, label, value, type = 'color') => ({ ...text(name, label, value), type })
 const round = (value, decimals = 4) => Number(value.toFixed(decimals))
@@ -105,7 +106,15 @@ const colorFormats = engine([color('value', 'Color value', '#ffd84d', 'text')], 
   const [hue, sat, brightness] = s.to('hsv').coords
   const alpha = base.alpha < 1 ? ` / ${round(base.alpha)}` : ''
   const rgb = s.coords.map((coordinate) => round(coordinate * 255)).join(' ')
+  const [hslHue, hslSaturation, lightness] = s.to('hsl').coords
+  const srgbHex = hex(new Color('srgb', s.coords))
+  const alphaHex = Math.round(base.alpha * 255).toString(16).padStart(2, '0')
+  const hsl = [round(hslHue ?? 0), percent(hslSaturation), percent(lightness)]
+  const rgbChannels = s.coords.map(coordinate => round(coordinate * 255))
   const all = [
+    'Opaque HEX  ' + srgbHex, 'HEXA  ' + srgbHex + alphaHex,
+    'RGBA  rgba(' + [...rgbChannels, round(base.alpha)].join(', ') + ')',
+    'HSLA  hsla(' + [...hsl, round(base.alpha)].join(', ') + ')',
     `HEX  ${hex(base)}`, `RGB  rgb(${rgb}${alpha})`, `HSL  ${s.to('hsl').toString()}`,
     `HSV  hsv(${round(hue ?? 0)} ${percent(sat)} ${percent(brightness)}${alpha})`, `OKLCH  ${base.to('oklch').toString()}`,
   ]
@@ -420,7 +429,67 @@ const grid = engine([
   }).join('\n')
 })
 
+const alignChoices = ['start','center','end','stretch','baseline']
+const justifyChoices = ['start','center','end','space-between','space-around','space-evenly']
+const previewTiles = count => Array.from({length:count}, (_, index) =>
+  '<div style="background:#d7e3ff;color:#25355c;padding:8px;min-width:32px;text-align:center;border-radius:4px">' + (index + 1) + '</div>',
+).join('')
+function layoutPreview(name, declarations, count) {
+  const styles = Object.entries(declarations).map(([key,value]) => key + ':' + value).join(';')
+  return sample(name, '#edf0f9', '<div style="width:100%;height:100%;' + escapeHtml(styles) + '">' + previewTiles(count) + '</div>',
+    codeBlock('.layout', declarations), 240)
+}
+
+const flexbox = engine([
+  pick('direction', 'Direction', ['row','row-reverse','column','column-reverse']),
+  pick('wrap', 'Wrap items', ['wrap','nowrap','wrap-reverse']),
+  pick('justify', 'Justify content', justifyChoices, 'space-between'),
+  pick('align', 'Align items', alignChoices, 'center'),
+  size('gap','Gap (px)',12,120), number('items','Preview items',5,1,24,1),
+], ({direction,wrap,justify,align,gap,items}) => layoutPreview('flexbox', {
+  display:'flex', 'flex-direction':direction, 'flex-wrap':wrap,
+  'justify-content':justify, 'align-items':align, gap:px(gap),
+}, Math.floor(items)))
+
+const gridGenerator = engine([
+  number('columns','Columns',3,1,12,1), size('gap','Gap (px)',12,100),
+  pick('align','Align items',alignChoices,'stretch'), pick('flow','Auto flow',['row','column','row dense','column dense']),
+  number('items','Preview items',6,1,24,1),
+], ({columns,gap,align,flow,items}) => layoutPreview('css-grid', {
+  display:'grid', 'grid-template-columns':'repeat(' + Math.floor(columns) + ', minmax(0, 1fr))',
+  'grid-auto-flow':flow, 'align-items':align, gap:px(gap),
+}, Math.floor(items)))
+
+const clipPath = engine([
+  pick('shape','Shape',['Polygon','Circle','Ellipse','Inset']),
+  area('points','Polygon coordinates as x y percentages, one point per line','50 0\n96 34\n80 91\n20 91\n4 34'),
+  number('x','Center x (%)',50,0,100), number('y','Center y (%)',50,0,100),
+  number('horizontal','Radius x (%) or inset left/right (%)',45,0,100),
+  number('vertical','Radius y (%) or inset top/bottom (%)',35,0,100),
+  color('fill','Fill color','#ca93fb'),
+], ({shape,points,x,y,horizontal,vertical,fill}) => {
+  let clip
+  if (shape === 'Circle') clip = 'circle(' + percent(horizontal) + ' at ' + percent(x) + ' ' + percent(y) + ')'
+  else if (shape === 'Ellipse') clip = 'ellipse(' + percent(horizontal) + ' ' + percent(vertical) + ' at ' + percent(x) + ' ' + percent(y) + ')'
+  else if (shape === 'Inset') {
+    if (horizontal >= 50 || vertical >= 50) throw new Error('Inset percentages must be smaller than 50%.')
+    clip = 'inset(' + percent(vertical) + ' ' + percent(horizontal) + ')'
+  } else {
+    const raw = points.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    if (raw.length < 3 || raw.length > 50) throw new Error('Enter 3 to 50 points.')
+    const polygon = raw.map(line => {
+      const pair = line.split(/[,\s]+/).map(Number)
+      if (pair.length !== 2 || pair.some(value => !Number.isFinite(value) || value < 0 || value > 100)) throw new Error('Use two percentages from 0 to 100 for each point.')
+      return pair.map(percent).join(' ')
+    })
+    clip = 'polygon(' + polygon.join(', ') + ')'
+  }
+  const declarations = {'clip-path':clip}
+  return cardPreview('clip-path', {...declarations, background:fill}, '#edf0f9', codeBlock('.shape', declarations), '')
+})
+
 export const design = {
+  ...diagrams,
   'color-tools': colorFormats,
   'gradient-generator': gradient,
   'contrast-checker': contrastChecker,
@@ -441,4 +510,7 @@ export const design = {
   'viewport-calculator': viewport,
   'grid-calculator': grid,
   'golden-ratio': goldenRatio,
+  'flexbox-generator': flexbox,
+  'css-grid-generator': gridGenerator,
+  'css-clip-path-generator': clipPath,
 }

@@ -73,7 +73,7 @@ export function JsonStudio({ tool, incoming, remember, notify }) {
     let active = true;
     incoming[0].text().then(value => {
       if (!active) return;
-      setRaw(value.replace(/^\ufeff/, '')); setTab('Raw'); setJsonl(/\.jsonl$/i.test(incoming[0].name)); setFileError('');
+      setRaw(value.replace(/^\ufeff/, '')); setTab('Raw'); setJsonl(/\.(jsonl|ndjson)$/i.test(incoming[0].name)); setFileError('');
     }).catch(error => { if (active) setFileError(error.message); });
     return () => { active = false; };
   }, [incoming]);
@@ -143,10 +143,10 @@ export function JsonStudio({ tool, incoming, remember, notify }) {
     <div className="json-toolbar">
       <div className="json-tabs" aria-label="Document view">{tabs.map(name => <button key={name} type="button" className={tab === name ? 'active' : ''} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</div>
       <div className="json-actions">
-        <input ref={file} type="file" accept=".json,.jsonl,application/json,text/plain" hidden onChange={async event => {
+        <input ref={file} type="file" accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson,text/plain" hidden onChange={async event => {
           const selected = event.target.files[0]; event.target.value = '';
           if (!selected) return;
-          try { setRaw((await selected.text()).replace(/^\ufeff/, '')); setTab('Raw'); setJsonl(/\.jsonl$/i.test(selected.name)); remember([selected]); setFileError(''); }
+          try { setRaw((await selected.text()).replace(/^\ufeff/, '')); setTab('Raw'); setJsonl(/\.(jsonl|ndjson)$/i.test(selected.name)); remember([selected]); setFileError(''); }
           catch (error) { setFileError(error.message); }
         }}/>
         <button className="quiet" onClick={() => file.current.click()}><Upload size={15}/> Open</button>

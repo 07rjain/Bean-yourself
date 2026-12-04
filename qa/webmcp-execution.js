@@ -118,7 +118,7 @@ async function verifyDownload({ name, blob }) {
   } else if (blob.type === 'application/zip') {
     const entries = unzipSync(new Uint8Array(await blob.arrayBuffer()));
     assert(Object.keys(entries).length > 0, 'Generated ZIP has no entries.');
-  } else if (blob.type === 'application/json') {
+  } else if (blob.type === 'application/json' || blob.type === 'application/geo+json') {
     JSON.parse(await blob.text());
   } else if (blob.type.startsWith('video/') || blob.type.startsWith('audio/')) {
     const isVideo = blob.type.startsWith('video/');
@@ -331,6 +331,50 @@ async function checkClock(slug, call) {
   assertStatus(await call({ action: 'reset' }));
 }
 
+async function checkLayers(call, fixtures) {
+  assertStatus(await call({}), 'needs_input');
+  setControls(query('.layer-workspace input[aria-label="Select layer images"]'), fixtures.images);
+  await waitFor(() => queryAll('.layer-list li').length === 2, 'The image layer workspace did not open both fixtures.');
+  const opened = await call({});
+  assertStatus(opened);
+  assert(opened.layers[0].name === 'color-chart' && opened.layers[1].name === 'rgba-grid', 'Images did not load back to front.');
+  assertStatus(await call({ operation: 'edit', layer: 1, position: 2, name: 'Moved layer', x: -12, opacity: 60, blend: 'multiply' }));
+  const edited = await call({});
+  const layer = edited.layers[1];
+  assert(layer.name === 'Moved layer' && layer.x === -12 && layer.opacity === 60 && layer.blend === 'multiply', 'Layer edit did not match the workspace.');
+  assertStatus(await call({ operation: 'export', format: 'PSD' }));
+  const save = await waitFor(() => button('Download layered-image.psd'), 'PSD download did not appear.');
+  const [file] = await readDownloads([save]);
+  const { readLayerPsd } = await import('../src/engines/image-layers.js');
+  const reopened = await readLayerPsd(new File([file.blob], file.name, { type: file.blob.type }));
+  assert(reopened.layers.length === 2 && reopened.layers[0].name === 'Moved layer' &&
+    reopened.layers[0].x === -12 && reopened.layers[0].blend === 'multiply', 'PSD lost layer edit data.');
+  return { downloads: 1 };
+}
+
+async function checkModel(call) {
+  assertStatus(await call({}), 'needs_input');
+  const obj = 'o sample\nv -2 -1 0\nv 2 -1 0\nv 2 1 0\nv -2 1 0\nf 1 2 3 4\n';
+  const select = query('.model-workspace input[aria-label="Select 3D model"]');
+  setControls(select, [new File([obj], 'rectangle.obj', { type:'model/obj' })]);
+  await waitFor(() => query('.model-details'), 'The local model did not open.');
+  const report = await call({});
+  assertStatus(report);
+  assert(report.meshCount === 1 && report.triangleCount === 2 && report.bounds.size.join() === '4,2,0',
+    'Model geometry statistics differ from the fixture.');
+  if (!report.previewAvailable) {
+    assert(read('.model-viewport')?.includes('WebGL 2'), 'The unavailable preview diagnostic is missing.');
+    return { downloads: 0 };
+  }
+  assertStatus(await call({ operation: 'view', view: 'Front', shading: 'Wireframe' }));
+  await waitFor(() => button('Front')?.getAttribute('aria-pressed') === 'true', 'The camera view did not change.');
+  assertStatus(await call({ operation: 'export' }));
+  const save = await waitFor(() => button('Download rectangle-preview.png'), 'The 3D preview download did not appear.');
+  const [file] = await readDownloads([save]);
+  await verifyDownload(file);
+  return { downloads: 1 };
+}
+
 async function checkWorkspace(context, native, { slug }, fixtures) {
   const call = (args, review) => nativeCall(context, native, args, review);
   if (slug === 'json-formatter' || slug === 'json-studio') await checkJson(call);
@@ -338,6 +382,8 @@ async function checkWorkspace(context, native, { slug }, fixtures) {
   else if (slug.startsWith('pdf-')) await checkPdf(slug, call, fixtures);
   else if (slug === 'qr-scanner') await checkQr(call);
   else if (slug === 'keyboard-tester') await checkKeys(call);
+  else if (slug === 'image-layer-editor') return { kind: 'workspace', ...await checkLayers(call, fixtures) };
+  else if (slug === '3d-model-viewer') return { kind: 'workspace', ...await checkModel(call) };
   else if (['world-clock', 'countdown-timer', 'timer', 'stopwatch', 'pomodoro-timer'].includes(slug)) await checkClock(slug, call);
   else throw new Error('No interaction test for ' + slug);
   return { kind: 'workspace' };

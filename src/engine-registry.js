@@ -27,6 +27,8 @@ const specialCases = Object.fromEntries(Object.entries({
 }).flatMap(([engine, slugs]) => slugs.map(slug => [slug, engine])));
 
 const workspaces = {
+  '3d-model-viewer': () => import('./model-workspace.jsx').then(module => ({ Component: module.ModelWorkspace })),
+  'image-layer-editor': () => import('./image-layer-workspace.jsx').then(module => ({ Component: module.ImageLayerWorkspace })),
   'csv-studio': () => import('./csv-studio.jsx').then(module => ({ Component: module.CsvStudio })),
   'json-formatter': () => import('./json-studio.jsx').then(module => ({ Component: module.JsonStudio })),
   'json-studio': () => import('./json-studio.jsx').then(module => ({ Component: module.JsonStudio })),

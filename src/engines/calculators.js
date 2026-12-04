@@ -54,6 +54,19 @@ function define(fields, run) {
   }
 }
 
+const day = 86400
+const gregorianYear = day * 365.2425
+const usGallonLiters = 3.785411784
+const imperialGallonLiters = 4.54609
+const fuelEconomy = {
+  'Kilometers per liter': 1,
+  'Miles per liter': 1.609344,
+  'Kilometers per US gallon': 1 / usGallonLiters,
+  'Kilometers per imperial gallon': 1 / imperialGallonLiters,
+  'Miles per US gallon (MPG)': 1.609344 / usGallonLiters,
+  'Miles per imperial gallon (MPG)': 1.609344 / imperialGallonLiters,
+  'Liters per 100 kilometers': value => 100 / value,
+}
 const units = {
   Length: { Millimeter: .001, Centimeter: .01, Meter: 1, Kilometer: 1000, Inch: .0254, Foot: .3048, Yard: .9144, Mile: 1609.344, 'Nautical mile': 1852 },
   Weight: { Milligram: .000001, Gram: .001, Kilogram: 1, Tonne: 1000, Ounce: .028349523125, Pound: .45359237, Stone: 6.35029318, 'US ton': 907.18474 },
@@ -61,16 +74,30 @@ const units = {
   Speed: { 'Meters per second': 1, 'Kilometers per hour': 1 / 3.6, 'Miles per hour': .44704, Knot: 1852 / 3600, 'Feet per second': .3048 },
   Area: { 'Square meter': 1, 'Square centimeter': .0001, 'Square kilometer': 1e6, 'Square inch': .00064516, 'Square foot': .09290304, 'Square yard': .83612736, Acre: 4046.8564224, Hectare: 10000 },
   Volume: { Milliliter: .001, Liter: 1, 'Cubic meter': 1000, 'US gallon': 3.785411784, 'US quart': .946352946, 'US pint': .473176473, 'US cup': .2365882365, 'US fluid ounce': .0295735295625, 'UK gallon': 4.54609 },
-  Data: { Bit: .125, Byte: 1, Kilobyte: 1e3, Megabyte: 1e6, Gigabyte: 1e9, Terabyte: 1e12, Kibibyte: 1024, Mebibyte: 1024 ** 2, Gibibyte: 1024 ** 3, Tebibyte: 1024 ** 4 },
-  Time: { Millisecond: .001, Second: 1, Minute: 60, Hour: 3600, Day: 86400, Week: 604800 },
+  Data: {
+    Bit: .125, Nibble: .5, Byte: 1,
+    Kilobit: 1e3 / 8, Kilobyte: 1e3, Megabit: 1e6 / 8, Megabyte: 1e6, Gigabit: 1e9 / 8, Gigabyte: 1e9,
+    Terabit: 1e12 / 8, Terabyte: 1e12, Petabit: 1e15 / 8, Petabyte: 1e15,
+    Kibibit: 1024 / 8, Kibibyte: 1024, Mebibit: 1024 ** 2 / 8, Mebibyte: 1024 ** 2, Gibibit: 1024 ** 3 / 8, Gibibyte: 1024 ** 3,
+    Tebibit: 1024 ** 4 / 8, Tebibyte: 1024 ** 4, Pebibit: 1024 ** 5 / 8, Pebibyte: 1024 ** 5,
+  },
+  Time: {
+    Nanosecond: 1e-9, Microsecond: 1e-6, Millisecond: .001, Second: 1,
+    Minute: 60, Hour: 3600, Day: day, Week: day * 7, Fortnight: day * 14,
+    'Month (average)': gregorianYear / 12, 'Year (average)': gregorianYear,
+    'Decade (average)': gregorianYear * 10, 'Century (average)': gregorianYear * 100,
+  },
+  'Fuel economy': fuelEconomy,
   Energy: { Joule: 1, Kilojoule: 1000, Calorie: 4.184, Kilocalorie: 4184, 'Watt-hour': 3600, 'Kilowatt-hour': 3600000, BTU: 1055.05585262 },
   Pressure: { Pascal: 1, Kilopascal: 1000, Bar: 100000, Atmosphere: 101325, PSI: 6894.757293168, mmHg: 133.322387415 },
 }
 function convertUnit(source, target, value) {
   const group = Object.values(units).find((unit) => Object.hasOwn(unit, source) && Object.hasOwn(unit, target))
   requireValue(group, 'Choose two units that measure the same quantity.')
+  if (group === fuelEconomy) positive(value, 'Fuel economy')
   const base = typeof group[source] === 'function' ? group[source](value, false) : group[source] * value
   const result = typeof group[target] === 'function' ? group[target](base, true) : base / group[target]
+  requireValue(Number.isFinite(result), 'The converted number exceeds the supported range.')
   return `${format(value)} ${source} = ${format(result, 10)} ${target}`
 }
 function converter(group, from, to) {
@@ -1384,6 +1411,26 @@ const documents = {
   'credit-note': doc('Credit Note', 'CN-1001', { example: 'Credit against invoice INV-1001 | 1 | 95' }),
 }
 
+function weightedRows(input, label, ceiling) {
+  const rows = input.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  requireValue(rows.length, 'Enter at least one ' + label + '.')
+  return rows.map((row, index) => {
+    const [value, weight, extra] = row.split('|').map(cell => cell.trim())
+    if (!value || !weight || extra !== undefined || !Number.isFinite(Number(value)) ||
+        !Number.isFinite(Number(weight)) || Number(value) < 0 || Number(value) > ceiling || Number(weight) <= 0) {
+      throw new Error('Invalid ' + label + ' at line ' + (index + 1) + '.')
+    }
+    return [Number(value), Number(weight)]
+  })
+}
+
+function weightedScore(rows) {
+  const total = rows.reduce((sum, [,weight]) => sum + weight, 0)
+  const points = rows.reduce((sum, [score,weight]) => sum + score * weight, 0)
+  requireValue(Number.isFinite(points) && Number.isFinite(total), 'Values exceed the supported number range.')
+  return { score: points / total, total }
+}
+
 export const calculators = {
   'unit-converter': converter(null, 'Kilometer', 'Mile'),
   'length-converter': converter('Length', 'Meter', 'Foot'),
@@ -1393,6 +1440,43 @@ export const calculators = {
   'area-converter': converter('Area', 'Square meter', 'Square foot'),
   'volume-converter': converter('Volume', 'Liter', 'US gallon'),
   'bytes-converter': converter('Data', 'Mebibyte', 'Byte'),
+  'time-unit-converter': converter('Time', 'Day', 'Hour'),
+  'fuel-economy-converter': converter('Fuel economy', 'Miles per US gallon (MPG)', 'Liters per 100 kilometers'),
+  'grade-calculator': define([
+    multiline('grades','Score out of 100 | relative weight, one per line','92 | 25\n86 | 25\n94 | 50'),
+  ], ({grades}) => {
+    const marks = weightedRows(grades, 'grade', 100)
+    const { score, total } = weightedScore(marks)
+    return lines({'Weighted grade': percent(score), 'Weights entered': format(total), Assignments: marks.length})
+  }),
+  'gpa-calculator': define([
+    field('scale','Maximum grade points',4), multiline('grades','Grade points | credits, one course per line','4 | 3\n3.7 | 4\n3.3 | 3'),
+  ], ({ grades, scale }) => {
+    const courses = weightedRows(grades, 'course', positive(scale, 'GPA scale'))
+    const { score, total } = weightedScore(courses)
+    return lines({ GPA: format(score, 3) + ' / ' + format(scale), Credits: format(total), Courses: courses.length })
+  }),
+  'random-team-maker': define([
+    multiline('names','One participant per line','Ada\nLin\nMo\nNoor\nParker\nTess'), field('teams','Number of teams',2),
+  ], ({names, teams}) => {
+    const entries = names.split(/\r?\n/).map(name => name.trim()).filter(Boolean)
+    const count = integer(teams, 'Teams', 1, entries.length)
+    const groups = Array.from({length:count}, () => [])
+    for (const [position,index] of sampleWithoutReplacement(entries.length, 0, entries.length - 1).entries()) {
+      groups[position % count].push(entries[index])
+    }
+    return groups.map((group,index) => 'Team ' + (index + 1) + '\n' + group.join('\n')).join('\n\n')
+  }),
+  'meeting-cost-calculator': define([
+    field('participants','Participants',6),field('minutes','Meeting length (minutes)',45),
+    field('rate','Average hourly cost per participant',60),text('currency','Currency label','USD'),
+  ], ({participants,minutes,rate,currency}) => {
+    integer(participants,'Participants',1,100000)
+    requireValue(minutes > 0 && rate >= 0, 'Use a positive meeting duration and a nonnegative hourly cost.')
+    const cost = participants * minutes / 60 * rate
+    requireValue(Number.isFinite(cost), 'The calculated cost exceeds the supported number range.')
+    return lines({'Meeting cost': amount(cost) + (currency.trim() ? ' ' + currency.trim() : ''), 'Total participant hours':format(participants * minutes / 60,2)})
+  }),
   ...numbers,
   ...growth,
   ...dates,

@@ -1,8 +1,18 @@
-import { degrees, PDFDocument, PDFArray, PDFDict, PDFHexString, PDFName, PDFRawStream, StandardFonts, rgb } from 'pdf-lib'
+import {
+  degrees, PDFDocument, PDFArray, PDFDict, PDFHexString, PDFName, PDFRawStream, PDFString, StandardFonts, rgb,
+  beginText, endText, popGraphicsState, pushGraphicsState, setFontAndSize, setTextMatrix, setTextRenderingMode, showText, TextRenderingMode,
+} from 'pdf-lib'
 import { strFromU8, unzipSync, zipSync } from 'fflate'
 import DOMPurify from 'dompurify'
 import MarkdownIt from 'markdown-it'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { fromB64 } from './common.js'
+import { tryDecodeHeic } from './heic.js'
+import { createFields, getAcroForm, listFields, setFieldValues } from './pdf-forms.js'
+import { extractPdfTables } from './pdf-tables.js'
+import { chooseSheet, makeWorkbooks, openWorkbook, workbookFile } from './spreadsheets.js'
+import { encodeBmp } from './bmp.js'
+import { APP_NAME } from '../brand.js'
 
 const pagesField = (label = 'Pages (blank means all)') => ({name:'pages', label, type:'text'})
 const pdfFile = (name = 'files', label = 'PDF file', multiple = false) => ({name, label, type:'file', accept:'.pdf,application/pdf', multiple})
@@ -62,6 +72,75 @@ async function outputPages(source, indices) {
   for (const page of await output.copyPages(source, indices)) output.addPage(page)
   return output
 }
+function interleave(first, second) {
+  const result = []
+  for (let index = 0; index < Math.max(first.length, second.length); index++) {
+    if (index < first.length) result.push(first[index])
+    if (index < second.length) result.push(second[index])
+  }
+  return result
+}
+
+async function readBookmarks(document, recurse = true) {
+  const convert = async entries => Promise.all(entries.map(async bookmark => {
+    let page = null
+    try {
+      const destination = typeof bookmark.dest === 'string' ? await document.getDestination(bookmark.dest) : bookmark.dest
+      const target = destination?.[0]
+      const index = Number.isInteger(target) ? target : target ? await document.getPageIndex(target) : null
+      if (Number.isInteger(index) && index >= 0 && index < document.numPages) page = index + 1
+    } catch { /* Named and damaged destinations can be unresolved. */ }
+    return {title:bookmark.title, page, ...(bookmark.url ? {url:bookmark.url} : {}),
+      ...(recurse && bookmark.items?.length ? {children:await convert(bookmark.items)} : {})}
+  }))
+  return convert(await document.getOutline() ?? [])
+}
+function writeBookmarks(pdf, entries) {
+  const type = matchName('Outlines')
+  if (!Array.isArray(entries)) throw new Error('Enter a JSON array of bookmarks.')
+  if (entries.length === 0) { pdf.catalog.delete(type); return }
+  const root = pdf.context.obj({Type:'Outlines'})
+  const rootRef = pdf.context.register(root)
+  let total = 0
+  function write(items,parent,parentRef,depth) {
+    if (!Array.isArray(items)) throw new Error('Bookmark children must be an array.')
+    if (depth > 64 || total+items.length > 10000) throw new Error('Use at most 10,000 bookmarks and 64 nested levels.')
+    total += items.length
+    const nodes = items.map(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Each bookmark must be an object.')
+      const {title,page,children,url} = item
+      if (typeof title !== 'string' || !title.trim()) throw new Error('Each bookmark needs a nonempty title.')
+      if (page != null && (!Number.isInteger(page) || page < 1 || page > pdf.getPageCount())) throw new Error('Choose a valid bookmark page number.')
+      const dict = pdf.context.obj({Title:PDFHexString.fromText(title),Parent:parentRef})
+      if (page != null) {
+        if (url != null) throw new Error('Choose a page or an external URL for each bookmark.')
+        dict.set(matchName('Dest'),pdf.context.obj([pdf.getPage(page-1).ref,'Fit']))
+      } else if (url != null) {
+        let link
+        try {
+          if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) throw new Error()
+          link = new URL(url)
+          if (!['http:','https:'].includes(link.protocol) || link.username || link.password) throw new Error()
+        } catch { throw new Error('Enter an absolute HTTP or HTTPS bookmark URL without credentials.') }
+        dict.set(matchName('A'),pdf.context.obj({S:'URI',URI:PDFString.of(link.href.replace(/[\\()]/g,'\\$&'))}))
+      }
+      return {dict,ref:pdf.context.register(dict),children}
+    })
+    if (!nodes.length) return 0
+    parent.set(matchName('First'),nodes[0].ref)
+    parent.set(matchName('Last'),nodes.at(-1).ref)
+    let descendants = nodes.length
+    nodes.forEach(({dict,ref,children},index) => {
+      if (index > 0) dict.set(matchName('Prev'),nodes[index-1].ref)
+      if (index+1 < nodes.length) dict.set(matchName('Next'),nodes[index+1].ref)
+      if (children !== undefined) descendants += write(children,dict,ref,depth+1)
+    })
+    parent.set(matchName('Count'),pdf.context.obj(descendants))
+    return descendants
+  }
+  write(entries,root,rootRef,1)
+  pdf.catalog.set(type,rootRef)
+}
 
 function pdfColor(value) {
   const hex = String(value || '#1f2937').replace(/^#/, '')
@@ -92,6 +171,58 @@ async function withBrowserPdf(files, operation, password) {
   } finally {
     await loading.destroy()
   }
+}
+
+async function decodePdfBase64({files, input, filename}) {
+  const file = files?.[0]
+  const source = (file ? await file.text() : input ?? '').trim()
+  if (!source) throw new Error('Paste Base64 data or choose a Base64 text file.')
+  const dataUrl = /^data:[^,\r\n]*;base64,/i.exec(source)
+  if (/^data:/i.test(source) && !dataUrl) throw new Error('Enter a Base64 data URL.')
+
+  let bytes
+  try {
+    const encoded = dataUrl ? decodeURIComponent(source.slice(dataUrl[0].length)) : source
+    bytes = fromB64(encoded.replace(/\s/g, ''))
+    if (!bytes.length) throw new Error()
+  } catch {
+    throw new Error('The input is not valid Base64.')
+  }
+
+  const decoder = new TextDecoder()
+  const header = decoder.decode(bytes.subarray(0, 1024))
+  const trailer = decoder.decode(bytes.subarray(Math.max(0, bytes.length - 1024)))
+  if (!/%PDF-\d\.\d[\r\n]/.test(header) || !/%%EOF[\x00\t\n\f\r ]*$/.test(trailer)) {
+    throw new Error('The decoded data is not a complete PDF.')
+  }
+
+  const outputName = filename?.trim() || (file ? stem(file.name) : 'decoded')
+  const name = outputName.replace(/[\x00-\x1f\x7f\\/:*?"<>|]/g, '_')
+  const output = new File([bytes], /\.pdf$/i.test(name) ? name : `${name}.pdf`, {type:pdfType})
+  const {loading, pdfjs} = await browserDocument([output])
+  try {
+    await loading.promise
+  } catch (error) {
+    if (!(error instanceof pdfjs.PasswordException)) throw new Error('The decoded PDF could not be opened.')
+  } finally {
+    await loading.destroy()
+  }
+  return [{name:output.name, blob:output}]
+}
+
+function parseMetadataDate(input, label) {
+  const value = input?.trim()
+  if (!value) return undefined
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/.exec(value)
+  if (!match) throw new Error(`Enter ${label} as YYYY-MM-DD or an ISO timestamp with a time zone.`)
+  const midnight = new Date(match[1])
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime()) || midnight.toISOString().slice(0, 10) !== match[1] ||
+      date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) {
+    throw new Error(`Enter a valid ${label}.`)
+  }
+  date.setUTCMilliseconds(0)
+  return date
 }
 
 function makeCanvas(width, height) {
@@ -129,17 +260,64 @@ async function pageCanvas(pdfDocument, pageNumber, dpi = 96) {
   return {page, canvas, viewport}
 }
 
-async function rasterPages(values, format, dpi = values.dpi) {
+async function rasterPageBlob(canvas, format, quality, dpi) {
+  if (format === 'bmp' || format === 'tiff') {
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+    if (format === 'bmp') return encodeBmp(data, dpi)
+    const { default: UTIF } = await import('utif')
+    return new Blob([UTIF.encodeImage(data.data.buffer, data.width, data.height, {
+      t282:[dpi], t283:[dpi], t296:[2], t305:[APP_NAME],
+    })], {type:'image/tiff'})
+  }
   const type = format === 'jpg' ? 'image/jpeg' : `image/${format}`
+  return canvasBlob(canvas, type, quality)
+}
+
+async function rasterPages(values, format, dpi = values.dpi) {
   return withBrowserPdf(values.files, async pdfDocument => {
     const output = []
     for (const pageIndex of range(values.pages, pdfDocument.numPages)) {
       const {canvas} = await pageCanvas(pdfDocument, pageIndex + 1, dpi)
-      const blob = await canvasBlob(canvas, type, (Number(values.quality) || 92) / 100)
-      output.push({name:`${stem(values.files[0].name)}-page-${pageIndex + 1}.${format}`, blob})
+      try {
+        const blob = await rasterPageBlob(canvas, format, (Number(values.quality) || 92) / 100, Number(dpi))
+        output.push({name:`${stem(values.files[0].name)}-page-${pageIndex + 1}.${format}`, blob, preview:format !== 'tiff'})
+      } finally {
+        canvas.width = 0
+      }
     }
     return output
   }, values.password)
+}
+
+async function renderAdjustedPdf(document, values) {
+  const brightness = minMax(values.brightness, 0, 200, 'Brightness') / 100
+  const contrast = minMax(values.contrast, 0, 300, 'Contrast') / 100
+  const output = await PDFDocument.create()
+  for (const index of range(values.pages, document.numPages)) {
+    const { canvas, viewport } = await pageCanvas(document, index + 1, values.dpi)
+    try {
+      const ctx = canvas.getContext('2d')
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const { data } = pixels
+      for (let i = 0; i < data.length; i += 4) {
+        if (values.effect === 'Grayscale') {
+          data[i] = data[i + 1] = data[i + 2] = .2126 * data[i] + .7152 * data[i + 1] + .0722 * data[i + 2]
+        }
+        for (let channel = i; channel < i + 3; channel++) {
+          const value = values.effect === 'Invert colors' ? 255 - data[channel] : data[channel]
+          data[channel] = (value * brightness - 127.5) * contrast + 127.5
+        }
+      }
+      ctx.putImageData(pixels, 0, 0)
+      const image = await output.embedPng(await (await canvasBlob(canvas)).arrayBuffer())
+      const width = viewport.width / viewport.scale, height = viewport.height / viewport.scale
+      output.addPage([width, height]).drawImage(image, {x:0, y:0, width, height})
+    } finally {
+      canvas.width = 0
+    }
+  }
+  const [file] = await finish(output, requireFile(values.files), 'color-adjusted')
+  return [{...file, text:'Pages were exported as images. Text, links, and form fields are flattened.'}]
 }
 
 async function extractText(pdfDocument, indices = range('', pdfDocument.numPages)) {
@@ -156,7 +334,13 @@ async function embedImage(pdf, file) {
   const data = await file.arrayBuffer()
   if (file.type === 'image/png' || /\.png$/i.test(file.name)) return pdf.embedPng(data)
   if (file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name)) return pdf.embedJpg(data)
-  const bitmap = await createImageBitmap(file)
+  let bitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch (cause) {
+    bitmap = await tryDecodeHeic(file)
+    if (!bitmap) throw cause
+  }
   try {
     const canvas = makeCanvas(bitmap.width, bitmap.height)
     canvas.getContext('2d').drawImage(bitmap, 0, 0)
@@ -196,6 +380,34 @@ function wrapText(text, measure, width) {
 function validFontString(font, content) {
   const characters = new Set(font.getCharacterSet())
   return Array.from(content, char => characters.has(char.codePointAt(0)) || char === '\n' ? char : '?').join('')
+}
+function addOcrLayer(page, viewport, font, blocks) {
+  const fontKey = page.node.newFontDictionary(font.name, font.ref)
+  const operators = [pushGraphicsState(), beginText(), setFontAndSize(fontKey, 1), setTextRenderingMode(TextRenderingMode.Invisible)]
+  const allowed = new Set(font.getCharacterSet())
+  let words = 0
+  for (const block of blocks ?? []) {
+    for (const paragraph of block.paragraphs) {
+      for (const line of paragraph.lines) {
+        for (const {text, bbox} of line.words) {
+          if (!text.trim() || bbox.x1 <= bbox.x0 || bbox.y1 <= bbox.y0) continue
+          const label = Array.from(text.trim(), character => allowed.has(character.codePointAt(0)) ? character : '?').join('')
+          const unitWidth = font.widthOfTextAtSize(label, 1)
+          if (unitWidth <= 0) continue
+          const [x,y] = viewport.convertToPdfPoint(bbox.x0, bbox.y1)
+          const [xx,xy] = viewport.convertToPdfPoint(bbox.x1, bbox.y1)
+          const [yx,yy] = viewport.convertToPdfPoint(bbox.x0, bbox.y0)
+          operators.push(setTextMatrix((xx - x) / unitWidth, (xy - y) / unitWidth, yx - x, yy - y, x, y), showText(font.encodeText(label)))
+          words++
+        }
+      }
+    }
+  }
+  if (words) {
+    operators.push(endText(), popGraphicsState())
+    for (let index = 0; index < operators.length; index += 2048) page.pushOperators(...operators.slice(index, index + 2048))
+  }
+  return words
 }
 
 async function wrapAndDrawPdf(values, rawText, title = 'document') {
@@ -384,6 +596,9 @@ const renderFields = [
 ]
 const dateField = textField('date', 'Date (YYYY-MM-DD)', new Date().toISOString().slice(0, 10))
 const documentFields = [select('paper', 'Paper size', papers), numberField('size', 'Font size (pt)', 11)]
+const tableFields = [pagesField(), textField('boundaries','Column boundaries in points from the left (optional)'),
+  numberField('rowTolerance','Row tolerance (pt)',3),numberField('cellGap','Automatic minimum gap between cells (pt)',12),
+  passwordField('password','Open password (optional)')]
 
 async function drawEdits(pdf, values) {
   const fontName = values.signature ? 'TimesRomanItalic' : 'Helvetica'
@@ -856,6 +1071,40 @@ async function attachments(document, includeContents = true) {
   return files
 }
 
+function flattenAttachmentTree(pdf) {
+  const nameKey = matchName('Names')
+  const embedded = pdf.catalog.lookupMaybe(nameKey, PDFDict)?.lookupMaybe(matchName('EmbeddedFiles'), PDFDict)
+  if (!embedded) return
+  const kidsKey = matchName('Kids')
+  const entries = [], visited = new Set()
+  const pending = [embedded]
+  while (pending.length) {
+    const node = pending.pop()
+    if (visited.has(node)) throw new Error('The PDF attachment name tree contains a cycle.')
+    visited.add(node)
+    const names = node.lookupMaybe(nameKey, PDFArray)
+    if (names) {
+      if (names.size() % 2 !== 0) throw new Error('The PDF attachment name tree is incomplete.')
+      for (let index = 0; index < names.size(); index += 2) {
+        const key = names.lookup(index)
+        const bytes = key?.asBytes?.()
+        if (!bytes) throw new Error('The PDF contains an invalid attachment name.')
+        entries.push({bytes, key: names.get(index), file: names.get(index + 1)})
+      }
+    }
+    const kids = node.lookupMaybe(kidsKey, PDFArray)
+    if (kids) for (let index = 0; index < kids.size(); index++) pending.push(kids.lookup(index, PDFDict))
+  }
+  entries.sort(({bytes: left}, {bytes: right}) => {
+    const length = Math.min(left.length, right.length)
+    for (let index = 0; index < length; index++) if (left[index] !== right[index]) return left[index] - right[index]
+    return left.length - right.length
+  })
+  embedded.set(nameKey, pdf.context.obj(entries.flatMap(({key, file}) => [key, file])))
+  embedded.delete(kidsKey)
+  embedded.delete(matchName('Limits'))
+}
+
 async function extractEmbeddedImages(document, values, pdfjs) {
   const output = []
   const objects = new Set()
@@ -902,6 +1151,12 @@ async function extractEmbeddedImages(document, values, pdfjs) {
 }
 
 export const pdf = {
+  'base64-to-pdf': tool([
+    {name:'files',label:'Base64 text file (optional)',type:'file',accept:'.txt,.b64,.base64,text/plain',required:false},
+    area('input','Or paste Base64 or a PDF data URL'),
+    textField('filename','PDF filename (optional)'),
+  ], decodePdfBase64),
+
   'pdf-merge': tool([pdfFile('files','PDF files in merge order',true)], async ({files}) => {
     if (!files || files.length < 2) throw new Error('Choose at least two PDF files.')
     const output = await PDFDocument.create()
@@ -976,14 +1231,68 @@ export const pdf = {
   'pdf-to-jpg': single([...dpiOnly,numberField('quality','Quality (%)',92)], values => rasterPages(values,'jpg')),
   'pdf-to-webp': single([...dpiOnly,numberField('quality','Quality (%)',92)], values => rasterPages(values,'webp')),
 
+  'pdf-to-bmp': single(dpiOnly, values => rasterPages(values, 'bmp')),
+
+  'pdf-to-tiff': single(dpiOnly, values => rasterPages(values, 'tiff')),
+
+  'pdf-color-adjust': browserTool([
+    select('effect','Color effect',['Grayscale','Invert colors','Brightness and contrast']),
+    numberField('brightness','Brightness (%)',100), numberField('contrast','Contrast (%)',100), ...dpiOnly,
+  ], renderAdjustedPdf),
+
+  'pdf-verify-signatures': single([], async ({files}, options) => {
+    const { pdfDigitalSignatures } = await import('./pdf-digital-signatures.js')
+    return pdfDigitalSignatures(requireFile(files), options)
+  }),
+
+  'pdf-to-cbz': single([
+    select('format','Page image format',['JPEG','PNG']), ...dpiOnly,
+    numberField('quality','JPEG quality (%)',92), passwordField('password','Open password (optional)'),
+  ], async (values, {signal} = {}) => {
+    const { maxComicBytes, maxComicPages, writeComicBook } = await import('./comic-book.js')
+    return withBrowserPdf(values.files, async document => {
+      const indices = range(values.pages, document.numPages)
+      if (indices.length > maxComicPages) throw new Error('Choose up to 250 pages per comic archive.')
+      const pages = []
+      const format = values.format === 'PNG' ? 'png' : 'jpg'
+      const quality = format === 'jpg' ? minMax(values.quality,1,100,'JPEG quality') / 100 : undefined
+      let totalBytes = 0
+      for (const index of indices) {
+        signal?.throwIfAborted()
+        const {canvas} = await pageCanvas(document,index + 1,values.dpi)
+        try {
+          const blob = await rasterPageBlob(canvas,format,quality,values.dpi)
+          totalBytes += blob.size
+          if (totalBytes > maxComicBytes) throw new Error('The rendered pages exceed 128 MiB. Lower the resolution or select fewer pages.')
+          pages.push({blob})
+        } finally {
+          canvas.width = 0
+        }
+      }
+      return [{name:stem(values.files[0].name) + '.cbz', blob:await writeComicBook(pages,{signal})}]
+    }, values.password)
+  }),
+
+  'cbz-to-pdf': tool([
+    {name:'files',label:'Comic book archive',type:'file',accept:'.cbz,.zip,application/zip,application/vnd.comicbook+zip',multiple:false},
+    select('paper','Page size',['Fit images',...papers]),
+  ], async (values, options) => {
+    const file = requireFile(values.files,'CBZ or ZIP')
+    const { readComicPages } = await import('./comic-book.js')
+    const pages = await readComicPages(file, options)
+    const [download] = await pdf['images-to-pdf'].run({files:pages,paper:values.paper,orientation:'Auto',margin:0}, options)
+    return [{...download,name:stem(file.name) + '.pdf'}]
+  }),
+
   'images-to-pdf': tool([
     imageFile('files','Images in page order',true,true), select('paper','Page size',['Fit images',...papers]),
     select('orientation','Paper orientation',['Auto','Portrait','Landscape']), numberField('margin','Margin (pt)',0),
-  ], async values => {
+  ], async (values, {signal} = {}) => {
     const file = requireFile(values.files,'supported image')
     const output = await PDFDocument.create()
     const margin = validInset(values.margin,'Margin')
     for (const source of values.files) {
+      signal?.throwIfAborted()
       const image = await embedImage(output,source)
       const natural = [image.width + margin * 2,image.height + margin * 2]
       const paper = [...(pagePaper[values.paper] || natural)]
@@ -1069,19 +1378,212 @@ export const pdf = {
     if (!text.trim()) return 'This PDF contains no selectable text on the chosen pages.'
     return [result(`${stem(values.files[0].name)}.txt`,text,'text/plain;charset=utf-8',{text})]
   }),
+  'pdf-to-markdown': browserTool([pagesField(), passwordField('password','Open password (optional)')], async (document, values) => {
+    const indices = range(values.pages, document.numPages)
+    const content = await extractText(document, indices)
+    if (!content.some(text => text.trim())) throw new Error('The selected pages contain no selectable text.')
+    const escape = text => text.replace(/[<>&]/g, character => ({'<':'&lt;', '>':'&gt;', '&':'&amp;'})[character])
+      .replace(/[\\!#*+.[\]_~|>\x60-]/g, '\\$&')
+    const text = content.map((page, index) => '## Page ' + (indices[index] + 1) + '\n\n' + escape(page)).join('\n\n')
+    return [result(stem(values.files[0].name) + '.md', text + '\n', 'text/markdown', {text})]
+  }),
+  'pdf-to-docx': browserTool([pagesField(), passwordField('password','Open password (optional)')], async (document, values) => {
+    const indices = range(values.pages, document.numPages)
+    const content = await extractText(document, indices)
+    if (!content.some(text => text.trim())) throw new Error('The selected pages contain no selectable text. Use PDF OCR to Text for scans.')
+    const {Document, Packer, Paragraph} = await import('docx')
+    const children = content.flatMap((page, index) => page.split(/\r?\n/).map((text, line) =>
+      new Paragraph({text, pageBreakBefore:index > 0 && line === 0})))
+    const blob = await Packer.toBlob(new Document({sections:[{children}]}))
+    return [{name:stem(values.files[0].name) + '.docx', blob}]
+  }),
+  'pdf-to-csv': browserTool(tableFields, async (document, values, pdfjs) => {
+    const [{default:Papa}, sheets] = await Promise.all([
+      import('papaparse'), extractPdfTables(document,pdfjs,range(values.pages,document.numPages),values),
+    ])
+    return sheets.map(({sheet,data}) => {
+      const text = Papa.unparse(data)
+      return result(stem(values.files[0].name) + '-' + sheet.toLowerCase().replace(' ','-') + '.csv',text,'text/csv',{text})
+    })
+  }),
+  'pdf-to-xlsx': browserTool(tableFields, async (document, values, pdfjs) => [
+    await makeWorkbooks(await extractPdfTables(document,pdfjs,range(values.pages,document.numPages),values),stem(values.files[0].name)),
+  ]),
+  'xlsx-to-pdf': tool([workbookFile,textField('sheet','Exact sheet name (blank = first sheet)'),...documentFields], async values => {
+    const workbook = await openWorkbook(values.files)
+    const {sheet,data} = chooseSheet(workbook,values.sheet)
+    const value = cell => cell instanceof Date ? cell.toISOString() : cell == null ? '' : String(cell).replace(/\r\n?|\n/g,' / ')
+    const cells = data.map(row => row.map(value))
+    if (!cells.some(row => row.some(cell => cell.trim()))) throw new Error('The selected sheet contains no values.')
+    const rows = cells.map(row => row.join('   |   '))
+    return wrapAndDrawPdf(values,sheet + '\n\n' + rows.join('\n'),stem(values.files[0].name) + '-sheet')
+  }),
+  'pdf-to-pptx': browserTool([pagesField(), passwordField('password','Open password (optional)')], async (document, values) => {
+    const {default:PptxGenJS} = await import('pptxgenjs')
+    const presentation = new PptxGenJS()
+    presentation.layout = 'LAYOUT_WIDE'
+    const slideWidth = 13.333333, slideHeight = 7.5
+    for (const index of range(values.pages, document.numPages)) {
+      const { canvas } = await pageCanvas(document, index + 1, 120)
+      try {
+        const factor = Math.min(slideWidth / canvas.width, slideHeight / canvas.height)
+        const w = canvas.width * factor, h = canvas.height * factor
+        presentation.addSlide().addImage({
+          data:canvas.toDataURL('image/png'), w, h, x:(slideWidth - w) / 2, y:(slideHeight - h) / 2,
+          altText:'PDF page ' + (index + 1),
+        })
+      } finally {
+        canvas.width = canvas.height = 0
+      }
+    }
+    const blob = await presentation.write({outputType:'blob', compression:true})
+    return [result(stem(values.files[0].name) + '.pptx', blob, 'application/vnd.openxmlformats-officedocument.presentationml.presentation')]
+  }),
+  'pdf-ocr-to-text': single([pagesField(), passwordField('password','Open password (optional)')], async (values, {signal} = {}) => {
+    const {withOcr} = await import('./ocr.js')
+    return withBrowserPdf(values.files, document => withOcr(signal, async worker => {
+      const indices = range(values.pages, document.numPages)
+      const pages = []
+      for (const index of indices) {
+        signal?.throwIfAborted()
+        const {canvas} = await pageCanvas(document, index + 1, 180)
+        try {
+          const {data} = await worker.recognize(canvas)
+          pages.push({page:index + 1, text:data.text.trim()})
+        } finally {
+          canvas.width = canvas.height = 0
+        }
+      }
+      if (!pages.some(page => page.text)) throw new Error('No text was recognized on the selected pages.')
+      const text = pages.map(page => 'Page ' + page.page + '\n' + page.text).join('\n\n')
+      return [result(stem(values.files[0].name) + '-ocr.txt', text + '\n', 'text/plain', {text})]
+    }), values.password)
+  }),
+  'pdf-ocr-searchable': single([pagesField(), checkbox('skipText','Skip pages with selectable text',true)], async (values, {signal} = {}) => {
+    const pdf = await readPdf(values.files)
+    const font = await pdf.embedFont(StandardFonts.Helvetica)
+    const {withOcr} = await import('./ocr.js')
+    return withBrowserPdf(values.files, document => withOcr(signal, async worker => {
+      const indices = range(values.pages, document.numPages)
+      let total = 0, processed = 0
+      for (const index of indices) {
+        signal?.throwIfAborted()
+        if (values.skipText && (await extractText(document, [index]))[0]) continue
+        const {canvas, viewport} = await pageCanvas(document, index + 1, 180)
+        try {
+          const {data} = await worker.recognize(canvas, {}, {blocks:true, text:true})
+          const added = addOcrLayer(pdf.getPage(index), viewport, font, data.blocks)
+          total += added
+          if (added) processed++
+        } finally {
+          canvas.width = canvas.height = 0
+        }
+      }
+      if (!total) throw new Error('No new searchable text was found on the selected pages.')
+      const text = total + ' words added across ' + processed + ' pages.'
+      return [result(stem(values.files[0].name) + '-searchable.pdf', await pdf.save(), pdfType, {text})]
+    }))
+  }),
+
+  'pdf-repair': single([], async values => {
+    try {
+      return await checkPdfResult(values, [], 'repaired')
+    } catch (originalError) {
+      try {
+        const pdf = await readPdf(values.files)
+        if (pdf.getPageCount() === 0) throw new Error('No recoverable PDF pages found.')
+        return await finish(pdf, requireFile(values.files), 'repaired')
+      } catch {
+        throw originalError
+      }
+    }
+  }),
+  'pdf-linearize': single([], values => checkPdfResult(values, ['--linearize'], 'fast-web')),
+  'pdf-add-blank-page': edits('with-blank-pages', [
+    numberField('position', 'Insert before page (0 = append)', 0),
+    numberField('count', 'Number of blank pages', 1),
+    select('paper', 'Blank page size', ['Match nearby page', ...papers]),
+  ], (pdf, values) => {
+    const position = minMax(values.position, 0, pdf.getPageCount(), 'Insertion position')
+    const count = minMax(values.count, 1, 200, 'Blank pages')
+    if (!Number.isInteger(position) || !Number.isInteger(count)) throw new Error('Enter whole numbers for position and page count.')
+    const index = position === 0 ? pdf.getPageCount() : position - 1
+    const neighbor = pdf.getPage(Math.min(index, pdf.getPageCount() - 1))
+    const { width, height } = neighbor.getSize()
+    const size = values.paper === 'Match nearby page' ? [width, height] : pagePaper[values.paper]
+    for (let offset = 0; offset < count; offset++) {
+      const page = pdf.insertPage(index + offset, size)
+      if (values.paper === 'Match nearby page') page.setRotation(neighbor.getRotation())
+    }
+  }),
+  'pdf-page-labels': edits('page-labels', [
+    select('style','Numbering style',['Decimal','Uppercase Roman','Lowercase Roman','Uppercase letters','Lowercase letters','Prefix only']),
+    textField('prefix','Label prefix'), numberField('start','First number',1),
+  ], (pdf, values) => {
+    const style = {'Decimal':'D','Uppercase Roman':'R','Lowercase Roman':'r','Uppercase letters':'A','Lowercase letters':'a'}[values.style]
+    const start = style ? minMax(values.start, 1, 1000000, 'First number') : 1
+    if (!Number.isInteger(start)) throw new Error('Enter a whole number for the first label.')
+    if (!style && !values.prefix) throw new Error('Enter a prefix without numbering.')
+    const label = pdf.context.obj({})
+    if (style) {
+      label.set(matchName('S'), matchName(style))
+      label.set(matchName('St'), pdf.context.obj(start))
+    }
+    if (values.prefix) label.set(matchName('P'), PDFHexString.fromText(values.prefix))
+    pdf.catalog.set(matchName('PageLabels'), pdf.context.obj({Nums:[0,label]}))
+  }),
+  'pdf-attach-files': edits('with-attachments', [
+    {name:'attachments', label:'Files to embed', type:'file', multiple:true},
+  ], async (pdf, values) => {
+    if (!values.attachments.length) throw new Error('Choose at least one attachment.')
+    const existing = await withBrowserPdf(values.files, document => attachments(document, false))
+    const names = new Set(existing.map(item => item.name))
+    flattenAttachmentTree(pdf)
+    for (const file of values.attachments) {
+      const name = file.name.replace(/[/\\]/g, '_')
+      if (!name || names.has(name)) throw new Error('Attachment names must be distinct. Rename ' + file.name + ' and try again.')
+      names.add(name)
+      await pdf.attach(await file.arrayBuffer(), name, {mimeType:file.type || 'application/octet-stream'})
+    }
+    await pdf.flush()
+    flattenAttachmentTree(pdf)
+  }),
+  'pdf-export-annotations': browserTool([pagesField(), passwordField('password','Open password (optional)')], async (document, values) => {
+    const indices = range(values.pages, document.numPages)
+    const entries = []
+    for (const index of indices) {
+      const page = await document.getPage(index + 1)
+      for (const annotation of await page.getAnnotations()) {
+        entries.push({
+          page: index + 1, type: annotation.subtype, rectangle: annotation.rect,
+          author: annotation.titleObj?.str, text: annotation.contentsObj?.str,
+          url: annotation.url, destination: annotation.dest,
+        })
+      }
+    }
+    const text = JSON.stringify(entries, null, 2)
+    return [result(stem(values.files[0].name) + '-annotations.json', text, 'application/json', {text})]
+  }),
 
   'pdf-inspector': single([
     select('mode','Action',['Inspect','Update metadata']),textField('title','Title'),
     textField('author','Author'),textField('subject','Subject'),textField('keywords','Keywords (comma-separated)'),
     textField('creator','Creator'),textField('producer','Producer'),textField('language','Language (BCP 47)'),
+    {...textField('creationDate','Creation date (YYYY-MM-DD or ISO timestamp)'),placeholder:'2025-01-15T12:30:00Z'},
+    {...textField('modificationDate','Modification date (YYYY-MM-DD or ISO timestamp)'),placeholder:'2025-02-20T09:00:00-05:00'},
   ], async values => {
     const file = requireFile(values.files)
     const pdf = await readPdf([file])
     if (values.mode === 'Update metadata') {
+      const creationDate = parseMetadataDate(values.creationDate, 'creation date')
+      const modificationDate = parseMetadataDate(values.modificationDate, 'modification date')
       const setters = {title:'setTitle',author:'setAuthor',subject:'setSubject',creator:'setCreator',producer:'setProducer',language:'setLanguage'}
       for (const [key,set] of Object.entries(setters)) if (values[key]) pdf[set](values[key])
       if (values.keywords) pdf.setKeywords(values.keywords.split(',').map(value=>value.trim()))
-      return finish(pdf,file,'metadata')
+      if (creationDate) pdf.setCreationDate(creationDate)
+      if (modificationDate) pdf.setModificationDate(modificationDate)
+      const output = await pdf.save({addDefaultPage:false, updateFieldAppearances:false})
+      return [result(`${stem(file.name)}-metadata.pdf`, output)]
     }
     const info = {
       title:pdf.getTitle(), author:pdf.getAuthor(), subject:pdf.getSubject(), keywords:pdf.getKeywords(),
@@ -1414,10 +1916,76 @@ export const pdf = {
     const output = await PDFDocument.create()
     const fronts = await output.copyPages(front,front.getPageIndices())
     const backs = await output.copyPages(back,values.reverse?back.getPageIndices().reverse():back.getPageIndices())
-    for (let i=0; i<Math.max(fronts.length,backs.length); i++) {
-      if (fronts[i]) output.addPage(fronts[i])
-      if (backs[i]) output.addPage(backs[i])
-    }
+    interleave(fronts,backs).forEach(page => output.addPage(page))
     return [result('interleaved.pdf',await output.save())]
+  }),
+  'pdf-duplex-collate': edits('collated', [
+    checkbox('reverse','Reverse back scans before interleaving',true),
+  ], (pdf, values) => {
+    const indices = pdf.getPageIndices()
+    if (indices.length < 2) throw new Error('Choose a PDF with at least two scanned pages.')
+    const middle = Math.ceil(indices.length / 2)
+    const backs = indices.slice(middle)
+    return outputPages(pdf, interleave(indices.slice(0, middle), values.reverse ? backs.reverse() : backs))
+  }),
+  'pdf-form-filler': single([
+    select('mode','Operation',['Inspect fields','Fill fields']),area('fieldValues','Field values as a JSON object (for Fill fields)','{}'),
+    checkbox('flatten','Flatten filled form fields'),
+  ], async values => {
+    const pdf = await readPdf(values.files)
+    const file = requireFile(values.files)
+    const form = getAcroForm(pdf)
+    if (!form.getFields().length) throw new Error('This PDF contains no supported AcroForm fields.')
+    if (values.mode === 'Inspect fields') {
+      const text = JSON.stringify(listFields(form),null,2)
+      return [result(stem(file.name) + '-form-fields.json',text,'application/json',{text})]
+    }
+    setFieldValues(form,JSON.parse(values.fieldValues))
+    if (values.flatten) form.flatten({updateFieldAppearances:false})
+    return finish(pdf,file,values.flatten ? 'filled-flattened' : 'filled')
+  }),
+  'pdf-form-creator': edits('form-fields',[
+    area('fields','JSON array with name, type, page, x, y, width and height',
+      '[{"name":"Sample name","type":"text","page":1,"x":90,"y":100,"width":200,"height":24}]'),
+  ], (pdf,values) => createFields(pdf,JSON.parse(values.fields))),
+  'pdf-bookmarks-export': browserTool([passwordField('password','Open password (optional)')], async (document, values) => {
+    const text = JSON.stringify(await readBookmarks(document),null,2)
+    return [result(stem(values.files[0].name) + '-bookmarks.json',text,'application/json',{text})]
+  }),
+  'pdf-bookmarks-editor': edits('bookmarks',[
+    area('bookmarks','Bookmark titles, pages or URLs, and optional children as JSON',
+      '[{"title":"Start","page":1}]'),
+  ], (pdf,values) => writeBookmarks(pdf, JSON.parse(values.bookmarks))),
+  'pdf-remove-annotations': edits('annotations-removed',[
+    pagesField(),select('types','Remove annotation types',['Markup','Links','Markup and links']),
+  ], (pdf,values) => {
+    const markup = new Set(['/Text','/FreeText','/Line','/Square','/Circle','/Polygon','/PolyLine','/Highlight','/Underline',
+      '/Squiggly','/StrikeOut','/Stamp','/Caret','/Ink','/Popup','/FileAttachment','/Sound','/Redact'])
+    const removes = subtype => subtype === '/Link' ? values.types !== 'Markup' : values.types !== 'Links' && markup.has(subtype)
+    for (const index of selectPages(values,pdf)) {
+      const annotations = pdf.getPage(index).node.Annots()
+      if (!annotations) continue
+      for (let position = annotations.size()-1; position >= 0; position--) {
+        const annotation = annotations.lookupMaybe(position,PDFDict)
+        if (removes(annotation?.get(matchName('Subtype'))?.toString())) annotations.remove(position)
+      }
+    }
+  }),
+  'pdf-split-by-bookmark': single([], async ({files}) => {
+    const source = await readPdf(files)
+    const outline = await withBrowserPdf(files, document => readBookmarks(document,false))
+    const boundaries = new Map()
+    for (const {title,page} of outline) if (page !== null && !boundaries.has(page - 1)) boundaries.set(page - 1,title)
+    if (!boundaries.size) throw new Error('This PDF has no top-level bookmarks pointing to pages.')
+    if (!boundaries.has(0)) boundaries.set(0,'introduction')
+    const starts = [...boundaries.keys()].sort((a,b) => a-b)
+    const contents = {}
+    for (const [index,start] of starts.entries()) {
+      const end = starts[index + 1] ?? source.getPageCount()
+      const chapter = boundaries.get(start).replace(/[\x00-\x1f<>:"/\\|?*]+/g,'-').trim().replace(/^\.+|\.+$/g,'').slice(0,80) || 'section'
+      const output = await outputPages(source, Array.from({length:end-start},(_,i)=>start+i))
+      contents[String(index + 1).padStart(3,'0') + '-' + chapter + '.pdf'] = await output.save()
+    }
+    return [result(stem(files[0].name) + '-bookmarks.zip', zipSync(contents,{level:0}), 'application/zip')]
   }),
 }

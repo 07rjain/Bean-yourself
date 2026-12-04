@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { APP_NAME } from '../src/brand.js';
+import { communityCatalog } from '../src/community-catalog.js';
 
 const dist = new URL('../dist/', import.meta.url);
 const catalog = JSON.parse(await readFile(new URL('../qa/reference-catalog.json', import.meta.url), 'utf8'));
@@ -7,7 +8,7 @@ const template = await readFile(new URL('index.html', dist), 'utf8');
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const categoryNames = { images: 'Images', pdf: 'PDF', data: 'Data', developer: 'Developer', text: 'Text', design: 'Design', files: 'Files', utilities: 'Utilities', business: 'Business', social: 'Social', security: 'Security', media: 'Media' };
 
-const unique = [...new Map(Object.values(catalog).flat().map(tool => [tool.slug, tool])).values()];
+const unique = [...new Map([...Object.values(catalog).flat(), ...Object.values(communityCatalog).flat()].map(tool => [tool.slug, tool])).values()];
 const routes = [
   ...unique.map(({ slug, name }) => ['tools/' + slug, name]),
   ...Object.entries(categoryNames).map(([id, name]) => [id, name + ' tools']),

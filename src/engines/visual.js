@@ -1,3 +1,11 @@
+import { pngInspection } from './png-inspection.js';
+import { pngAlphaTool } from './png-alpha.js';
+import { apngTools } from './apng.js';
+import { encodeBmp } from './bmp.js';
+import { tryDecodeHeic } from './heic.js';
+import { advancedEncode, decodeTiff, tryDecodeAdvancedRaster } from './raster-codecs.js';
+import { perspectiveCrop, removeBorderColor } from './image-workflows.js';
+
 const formats = {
   PNG: ['image/png', 'png'],
   JPEG: ['image/jpeg', 'jpg'],
@@ -6,13 +14,15 @@ const formats = {
   GIF: ['image/gif', 'gif'],
   BMP: ['image/bmp', 'bmp'],
   ICO: ['image/x-icon', 'ico'],
+  QOI: ['image/qoi', 'qoi'],
+  'JPEG XL': ['image/jxl', 'jxl'],
 };
 
 const field = (name, label, type, value, extra = {}) => ({ name, label, type, default: value, ...extra });
 const number = (name, label, value, min = 0, max = 16384, step = 1) => field(name, label, 'number', value, { min, max, step });
 const choice = (name, label, options, value = options[0]) => field(name, label, 'select', value, { options });
 const pick = (accept, multiple = false, label = 'Choose files') => field('files', label, 'file', undefined, { accept, multiple });
-const imageFiles = (multiple = false) => pick('image/*,.svg,.ico,.heic,.heif', multiple, multiple ? 'Images' : 'Image');
+const imageFiles = (multiple = false) => pick('image/*,.svg,.ico,.heic,.heif,.tif,.tiff,.jxl,.qoi', multiple, multiple ? 'Images' : 'Image');
 const format = (value = 'PNG') => choice('format', 'Output format', Object.keys(formats), value);
 const quality = (value = 85) => number('quality', 'Quality (%)', value, 1, 100);
 const color = (name, label, value) => field(name, label, 'color', value);
@@ -45,6 +55,14 @@ async function decodeImage(file) {
   try {
     return await createImageBitmap(file);
   } catch {
+    try {
+      const bitmap = await tryDecodeHeic(file);
+      if (bitmap) return bitmap;
+    } catch (error) {
+      throw new Error('Could not decode ' + file.name + ' as HEIC: ' + (error.message ?? String(error)));
+    }
+    const advanced = await tryDecodeAdvancedRaster(file);
+    if (advanced) return advanced;
     const url = URL.createObjectURL(file);
     try {
       const image = new Image();
@@ -80,32 +98,6 @@ function opaque(element, background = '#ffffff') {
 
 function imageData(element) {
   return context(element).getImageData(0, 0, element.width, element.height);
-}
-
-function encodeBmp(element) {
-  const { width, height, data } = imageData(element);
-  const stride = Math.ceil(width * 3 / 4) * 4;
-  const bytes = new Uint8Array(54 + stride * height);
-  const view = new DataView(bytes.buffer);
-  bytes.set([66, 77]);
-  view.setUint32(2, bytes.length, true);
-  view.setUint32(10, 54, true);
-  view.setUint32(14, 40, true);
-  view.setUint32(18, width, true);
-  view.setUint32(22, height, true);
-  view.setUint16(26, 1, true);
-  view.setUint16(28, 24, true);
-  view.setUint32(34, stride * height, true);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const source = (y * width + x) * 4;
-      const target = 54 + (height - y - 1) * stride + x * 3;
-      bytes[target] = data[source + 2];
-      bytes[target + 1] = data[source + 1];
-      bytes[target + 2] = data[source];
-    }
-  }
-  return new Blob([bytes], { type: 'image/bmp' });
 }
 
 function iconCanvas(element, side) {
@@ -158,10 +150,14 @@ async function encodeGif(frames) {
 async function encodeImage(element, selected, percentage = 85, background = '#ffffff') {
   const [mime] = formats[selected];
   if (selected === 'JPEG' || selected === 'BMP') element = opaque(element, background);
-  if (selected === 'BMP') return encodeBmp(element);
+  if (selected === 'BMP') return encodeBmp(imageData(element));
   if (selected === 'ICO') return iconImage(element);
   if (selected === 'GIF') return encodeGif([{ element }]);
   const ratio = clamp(numeric(percentage, 85), 1, 100) / 100;
+  if (selected === 'QOI' || selected === 'JPEG XL') {
+    const bytes = await advancedEncode(imageData(element), selected, { quality: Math.round(ratio * 100), lossless: selected === 'QOI' });
+    return new Blob([bytes], { type: mime });
+  }
   const blob = await nativeEncode(element, mime, ratio);
   if (blob?.type === mime) return blob;
   if (selected === 'AVIF') {
@@ -174,7 +170,7 @@ async function encodeImage(element, selected, percentage = 85, background = '#ff
 
 async function imageResult(element, name, selected, values = {}) {
   const blob = await encodeImage(element, selected, values.quality, values.background);
-  return { name: name + '.' + formats[selected][1], blob, preview: true,
+  return { name: name + '.' + formats[selected][1], blob, preview: !['QOI', 'JPEG XL'].includes(selected),
     text: element.width + ' × ' + element.height + ' px · ' + blob.size.toLocaleString() + ' bytes' };
 }
 
@@ -313,6 +309,76 @@ function eachImage(fields, transform = drawSource, settings = {}) {
   };
 }
 
+function trimTransparent(image, values) {
+  const source = drawSource(image);
+  const { width, height, data } = imageData(source);
+  const threshold = Number(values.threshold);
+  if (!Number.isInteger(threshold) || threshold < 0 || threshold > 254) throw new Error('Use an alpha threshold from 0 to 254.');
+  let left = width, top = height, right = -1, bottom = -1;
+  for (let y = 0, index = 3; y < height; y++) {
+    for (let x = 0; x < width; x++, index += 4) {
+      if (data[index] <= threshold) continue;
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = y;
+    }
+  }
+  if (right < 0) throw new Error('No pixels exceed this alpha threshold.');
+  const result = canvas(right - left + 1, bottom - top + 1);
+  context(result).drawImage(source, -left, -top);
+  return result;
+}
+
+async function compressToSize(values) {
+  const file = filesOrThrow(values.files)[0];
+  const target = Math.floor(Number(values.target) * 1024);
+  if (!Number.isSafeInteger(target) || target < 1024 || target > 200 * 1024 * 1024) throw new Error('Choose a target between 1 and 204,800 KiB.');
+  const selected = values.format;
+  const image = await decodeImage(file);
+  try {
+    let width = image.width, height = image.height;
+    for (;;) {
+      const surface = canvas(width, height);
+      if (selected === 'JPEG') {
+        const ctx = context(surface);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+      }
+      context(surface).drawImage(image, 0, 0, width, height);
+      const [mime, extension] = formats[selected];
+      const encode = async quality => {
+        const blob = await nativeEncode(surface, mime, quality / 100);
+        if (blob?.type !== mime) throw new Error('This browser could not encode ' + selected + '.');
+        return blob;
+      };
+      let quality = 100;
+      let best = await encode(quality);
+      if (best.size > target) {
+        quality = 1;
+        best = await encode(quality);
+        if (best.size <= target) {
+          let upper = 99;
+          while (quality < upper) {
+            const middle = Math.ceil((quality + upper) / 2);
+            const candidate = await encode(middle);
+            if (candidate.size <= target) { quality = middle; best = candidate; }
+            else upper = middle - 1;
+          }
+        }
+      }
+      if (best.size <= target) return [{
+        name: filename(file.name) + '-compressed.' + extension, blob: best, preview: true,
+        text: width + ' × ' + height + ' px · ' + best.size.toLocaleString() + ' bytes · quality ' + quality,
+      }];
+      if (!values.resize || (width === 1 && height === 1)) throw new Error('The image could not reach that size. Choose a larger target or allow resizing.');
+      const scale = Math.min(.9, Math.sqrt(target / best.size) * .98);
+      width = Math.max(1, Math.floor(width * scale));
+      height = Math.max(1, Math.floor(height * scale));
+    }
+  } finally {
+    image.close?.();
+  }
+}
+
 const resizeFields = [
   choice('mode', 'Resize by', ['Pixels', 'Percentage']),
   number('width', 'Width (px)', ''), number('height', 'Height (px)', ''),
@@ -375,6 +441,226 @@ async function layeredPhoto(image, values) {
 }
 
 export const visual = {
+  'png-alpha-channel': pngAlphaTool,
+  ...apngTools,
+  ...pngInspection,
+  'image-auto-trim': eachImage([number('threshold', 'Trim alpha at or below', 0, 0, 254)], trimTransparent, { suffix: '-trimmed' }),
+  'image-compress-to-size': {
+    fields: [imageFiles(), number('target', 'Maximum file size (KiB)', 100, 1, 204800),
+      choice('format', 'Output format', ['JPEG', 'WebP']), flag('resize', 'Allow smaller dimensions')],
+    run: compressToSize,
+  },
+  'tiff-converter': {
+    fields: [pick('.tif,.tiff,image/tiff', false, 'TIFF image'), number('page', 'TIFF page', 1, 1, 100000),
+      choice('format', 'Output format', ['PNG', 'JPEG', 'WebP']), quality()],
+    async run(values) {
+      const file = filesOrThrow(values.files)[0];
+      const picture = await decodeTiff(file, Number(values.page));
+      try {
+        return [await imageResult(drawSource(picture), filename(file.name) + '-page-' + values.page, values.format, values)];
+      } finally {
+        picture.close();
+      }
+    },
+  },
+  'mozjpeg-optimizer': {
+    fields: [imageFiles(), quality(80), flag('progressive', 'Progressive JPEG', true),
+      choice('subsampling', 'Chroma subsampling', ['Automatic', '4:4:4', '4:2:0'])],
+    async run(values) {
+      const file = filesOrThrow(values.files)[0];
+      const picture = await decodeImage(file);
+      try {
+        const rgba = imageData(opaque(drawSource(picture)));
+        const bytes = await advancedEncode(rgba, 'JPEG', { ...values, quality: Number(values.quality) });
+        return [{ name: filename(file.name) + '-mozjpeg.jpg', blob: new Blob([bytes], { type: 'image/jpeg' }), preview: true }];
+      } finally {
+        picture.close?.();
+      }
+    },
+  },
+  'png-lossless-optimizer': {
+    fields: [pick('.png,image/png', true, 'PNG files'), number('level', 'Compression effort', 2, 1, 6)],
+    async run(values) {
+      const inputs = filesOrThrow(values.files);
+      const { default: optimise } = await import('@jsquash/oxipng/optimise.js');
+      const results = [];
+      for (const input of inputs) {
+        const original = await input.arrayBuffer();
+        const level = Number(values.level);
+        if (!Number.isInteger(level) || level < 1 || level > 6) throw new Error('Use a compression effort from 1 to 6.');
+        let bytes;
+        try {
+          bytes = await optimise(original, { level, optimiseAlpha: false });
+        } catch {
+          throw new Error('Could not optimize ' + input.name + '. Choose a valid PNG.');
+        }
+        const blob = new Blob([bytes.byteLength < original.byteLength ? bytes : original], { type: 'image/png' });
+        results.push({ name: filename(input.name) + '-optimized.png', blob, preview: true,
+          text: input.size.toLocaleString() + ' bytes → ' + blob.size.toLocaleString() + ' bytes' });
+      }
+      return results;
+    },
+  },
+  'image-palette-reducer': eachImage([number('colors', 'Maximum colors', 32, 2, 256)], async (picture, { colors }) => {
+    const result = drawSource(picture);
+    const pixels = imageData(result);
+    const maximum = Number(colors);
+    if (!Number.isInteger(maximum) || maximum < 2 || maximum > 256) throw new Error('Enter 2 to 256 colors.');
+    const { quantize, applyPalette } = await import('gifenc');
+    const palette = quantize(pixels.data, maximum, { format: 'rgba4444' });
+    const indexes = applyPalette(pixels.data, palette, 'rgba4444');
+    indexes.forEach((value, i) => pixels.data.set(palette[value], i * 4));
+    context(result).putImageData(pixels, 0, 0);
+    return result;
+  }, { suffix: '-reduced', outputFields: false }),
+  'image-pad-square': eachImage([
+    flag('transparent', 'Transparent padding', true), color('background', 'Solid padding color', '#ffffff'),
+  ], (picture, { transparent, background }) => {
+    const side = Math.max(picture.width, picture.height);
+    const surface = canvas(side, side), ctx = context(surface);
+    if (!transparent) {
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, side, side);
+    }
+    ctx.drawImage(picture, Math.floor((side - picture.width) / 2), Math.floor((side - picture.height) / 2));
+    return surface;
+  }, { suffix: '-square', outputFields:false }),
+  'image-histogram': {
+    fields:[imageFiles(), flag('alpha', 'Count transparent pixels in RGB channels')],
+    async run({files, alpha}) {
+      const picture = await decodeImage(filesOrThrow(files)[0]);
+      try {
+        const {data, width, height} = imageData(drawSource(picture));
+        const counts = Array.from({length:4}, () => Array(256).fill(0));
+        let included = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          counts[3][data[i + 3]]++;
+          if (!alpha && data[i + 3] === 0) continue;
+          counts[0][data[i]]++; counts[1][data[i + 1]]++; counts[2][data[i + 2]]++;
+          included++;
+        }
+        const rows = ['value,red,green,blue,alpha'];
+        for (let i = 0; i < 256; i++) rows.push([i, ...counts.map(channel => channel[i])].join(','));
+        const source = rows.join('\n') + '\n';
+        return [{name:'histogram.csv', blob:new Blob([source],{type:'text/csv'}),
+          text:width + ' × ' + height + ' pixels · ' + included + ' included in RGB channels'}];
+      } finally {
+        picture.close?.();
+      }
+    },
+  },
+  'image-vectorizer': {
+    fields:[imageFiles(),number('colors','Palette colors',8,2,64),number('detail','Smallest retained outline (px)',8,0,100),
+      number('bound','Maximum trace dimension (px)',720,64,1600)],
+    async run({files,colors,detail,bound}) {
+      const [count, omit, limit] = [colors,detail,bound].map(Number);
+      if (![count,omit,limit].every(Number.isInteger) || count < 2 || count > 64 || omit < 0 || omit > 100 || limit < 64 || limit > 1600) {
+        throw new Error('Choose 2–64 colors, 0–100 px detail, and a trace dimension from 64 to 1,600 px.');
+      }
+      const image = await decodeImage(filesOrThrow(files)[0]);
+      try {
+        const scale = Math.min(1,limit/Math.max(image.width,image.height));
+        const surface = canvas(Math.max(1,image.width*scale),Math.max(1,image.height*scale));
+        context(surface).drawImage(image,0,0,surface.width,surface.height);
+        const imported = await import('imagetracerjs');
+        const tracer = imported.default ?? imported;
+        const pixels = imageData(surface);
+        const {quantize} = await import('gifenc');
+        const pal = quantize(pixels.data,count,{format:'rgba4444'}).map(([r,g,b,a]) => ({r,g,b,a}));
+        const markup = tracer.imagedataToSVG(pixels,{pal,pathomit:omit,strokewidth:0,roundcoords:2,viewbox:true})
+          .replace('<svg ','<svg width="' + surface.width + '" height="' + surface.height + '" ');
+        return [{name:filename(files[0].name) + '-vector.svg',blob:new Blob([markup],{type:'image/svg+xml'})}];
+      } finally {
+        image.close?.();
+      }
+    },
+  },
+  'image-perspective-crop': eachImage([
+    field('corners','Corners (x y percentages, top left clockwise)','textarea','5 5\n95 6\n92 95\n8 94'),
+    number('width','Output width (0 = automatic)',0,0,4096),
+    number('height','Output height (0 = automatic)',0,0,4096),
+  ], (image,values) => {
+    const adjusted = perspectiveCrop(imageData(drawSource(image)),values.corners,Number(values.width),Number(values.height));
+    const result = canvas(adjusted.width,adjusted.height);
+    context(result).putImageData(adjusted,0,0);
+    return result;
+  }, {suffix:'-straightened',outputFields:false}),
+  'document-scanner': {
+    action: 'Scan pages',
+    fields: [
+      pick('image/png,image/jpeg,image/webp,image/avif,.png,.jpg,.jpeg,.webp,.avif,.heic,.heif,.tiff,.tif', true, 'Photos in page order'),
+      choice('crop', 'Crop', ['Detect page edges', 'Use full image']),
+      choice('rotation', 'Rotate output', ['None', 'Rotate right', 'Rotate left', 'Rotate 180°']),
+      choice('appearance', 'Appearance', ['Color', 'Grayscale', 'Black and white']),
+      choice('format', 'Output', ['PDF', 'PNG pages']),
+    ],
+    async run({ files, crop, rotation, appearance, format }, { signal } = {}) {
+      filesOrThrow(files);
+      if (files.length > 25) throw new Error('Choose up to 25 photos per scan.');
+      const { scanPhoto } = await import('./document-scan.js');
+      const scans = [];
+      for (const [index, file] of files.entries()) {
+        signal?.throwIfAborted();
+        let image;
+        try {
+          if (/\.svgz?$/i.test(file.name) || file.type === 'image/svg+xml') throw new Error('Choose a raster photo.');
+          image = await decodeImage(file);
+          const blob = await scanPhoto(image, { crop, rotation, appearance, format });
+          scans.push({ name: 'scan-' + String(index + 1).padStart(2, '0') + (format === 'PDF' ? '.jpg' : '.png'), blob });
+        } catch (error) {
+          throw new Error('Photo ' + (index + 1) + ': ' + error.message);
+        } finally {
+          image?.close?.();
+        }
+      }
+      signal?.throwIfAborted();
+      if (format !== 'PDF') return scans;
+      const { pdf } = await import('./pdf.js');
+      const [document] = await pdf['images-to-pdf'].run({
+        files: scans.map(({ name, blob }) => new File([blob], name, { type: blob.type })),
+        paper: 'Fit images', orientation: 'Auto', margin: 0,
+      });
+      return [{ ...document, name: 'document-scan.pdf' }];
+    },
+  },
+  'image-color-background-remover': eachImage([
+    color('shade','Border background color','#ffffff'),number('tolerance','Color tolerance',24,0,255),
+  ], (image,values) => {
+    const source = drawSource(image);
+    const pixels = removeBorderColor(imageData(source),values);
+    context(source).putImageData(pixels,0,0);
+    return source;
+  }, {suffix:'-background-removed',outputFields:false}),
+  'heic-converter': {
+    fields: [pick('.heic,.heif,.heics,.heifs,image/heic,image/heif', true, 'HEIC or HEIF images'),
+      choice('format', 'Output format', ['JPEG', 'PNG', 'WebP']), quality()],
+    run: eachImage([], drawSource, { multi: true, suffix: '-converted' }).run,
+  },
+  'image-ocr': {
+    fields: [imageFiles(true)],
+    async run({ files }, { signal } = {}) {
+      filesOrThrow(files);
+      const { withOcr } = await import('./ocr.js');
+      return withOcr(signal, async worker => {
+        const results = [];
+        for (const file of files) {
+          signal?.throwIfAborted();
+          const bitmap = await decodeImage(file);
+          try {
+            const surface = drawSource(bitmap);
+            const source = opaque(surface);
+            const { data } = await worker.recognize(source);
+            const text = data.text.trim();
+            if (!text) throw new Error('No text was recognized in ' + file.name + '.');
+            results.push({ name: filename(file.name) + '-ocr.txt', text, blob: new Blob([text + '\n'], { type: 'text/plain' }) });
+          } finally {
+            bitmap.close?.();
+          }
+        }
+        return results;
+      });
+    },
+  },
   'image-compress': eachImage([quality(72), format('WebP')], drawSource, { multi: true, suffix: '-compressed', outputFields: false }),
   'image-convert': eachImage([color('background', 'JPEG/BMP background', '#ffffff')], drawSource, { multi: true }),
   'image-resize': eachImage(resizeFields, sizeTo, { suffix: '-resized' }),
@@ -1200,9 +1486,9 @@ function sourceAudioRate(buffer) {
   }
 }
 
-async function unpackAudio(file) {
+async function unpackAudio(file, requestedRate) {
   const bytes = await file.arrayBuffer();
-  const rate = sourceAudioRate(bytes);
+  const rate = requestedRate ?? sourceAudioRate(bytes);
   let ctx;
   try { ctx = audioContext(rate >= 8000 && rate <= 192000 ? { sampleRate: rate } : undefined); }
   catch { ctx = audioContext(); }
@@ -1303,6 +1589,114 @@ function editAudio(fields, transform, suffix) {
     },
   };
 }
+async function encodeMp3(channels, rate, bitrate, signal) {
+  signal?.throwIfAborted();
+  const worker = new Worker(new URL('./mp3-worker.js', import.meta.url), { type:'module' });
+  let onAbort;
+  try {
+    return await new Promise((resolve,reject) => {
+      onAbort = () => reject(signal.reason);
+      signal?.addEventListener('abort',onAbort,{once:true});
+      worker.onmessage = ({data}) => data.error ? reject(new Error(data.error)) : resolve(new Blob(data.chunks,{type:'audio/mpeg'}));
+      worker.onerror = event => reject(new Error(event.message || 'The MP3 worker could not start.'));
+      const payload = channels.map(channel => channel.slice());
+      worker.postMessage({channels:payload,rate,bitrate}, payload.map(channel => channel.buffer));
+    });
+  } finally {
+    if (onAbort) signal?.removeEventListener('abort',onAbort);
+    worker.terminate();
+  }
+}
+
+visual['audio-to-mp3'] = {
+  fields:[audioFiles(true), choice('rate','Sample rate (Hz)',['44100','48000']),
+    choice('bitrate','Bitrate (kbps)',['96','128','192','256','320'],'192'),
+    choice('channels','Output channels',['Original mono or stereo','Mono mix','First two channels'])],
+  async run(values, {signal} = {}) {
+    const rate = Number(values.rate), bitrate = Number(values.bitrate);
+    const result = [];
+    for (const file of filesOrThrow(values.files)) {
+      signal?.throwIfAborted();
+      const audio = resampleAudio(await unpackAudio(file, rate), rate);
+      if (audio.channels.length > 2 && values.channels === 'Original mono or stereo') {
+        throw new Error('Choose a mono mix or first two channels for multichannel audio.');
+      }
+      const channels = values.channels === 'Mono mix' && audio.channels.length > 1
+        ? [Float32Array.from(audio.channels[0], (_,index) => audio.channels.reduce((sum,channel) => sum + channel[index],0) / audio.channels.length)]
+        : audio.channels.slice(0,2);
+      const duration = channels[0].length / rate;
+      const blob = await encodeMp3(channels,rate,bitrate,signal);
+      result.push({name:filename(file.name) + '-converted.mp3',blob,preview:true,
+        text:duration.toFixed(2) + ' s · ' + rate.toLocaleString() + ' Hz · ' + bitrate + ' kbps · ' + channels.length + ' channel(s)'});
+    }
+    return result;
+  },
+};
+
+visual['audio-bpm-detector'] = {
+  fields:[audioFiles(), number('minimum','Minimum BPM',70,30,300), number('maximum','Maximum BPM',180,30,300),
+    number('duration','Analyze first number of seconds',30,4,120)],
+  async run({files, minimum, maximum, duration}) {
+    const file = filesOrThrow(files)[0], minTempo = Number(minimum), maxTempo = Number(maximum);
+    if (!(minTempo >= 30 && minTempo < maxTempo && maxTempo <= 300)) throw new Error('Use an increasing tempo range between 30 and 300 BPM.');
+    const limit = Number(duration);
+    if (!(limit >= 4 && limit <= 120)) throw new Error('Choose an analysis window from 4 to 120 seconds.');
+    const {rate,channels} = await unpackAudio(file);
+    const length = Math.min(channels[0].length, Math.round(rate * limit));
+    if (length < rate * 4) throw new Error('Use audio with at least four seconds of a clear beat.');
+    const audio = new AudioBuffer({sampleRate:rate,length,numberOfChannels:1});
+    const strength = channel => channel.subarray(0,length).reduce((sum,value)=>sum+value*value,0);
+    const channel = channels.map(samples => ({samples,power:strength(samples)})).sort((a,b)=>b.power-a.power)[0];
+    if (channel.power / length < 1e-8) throw new Error('No clear audio signal was found.');
+    const window = Math.max(1,Math.round(rate * .05));
+    const rms = Math.sqrt(channel.power / length);
+    let previous = 0, onsets = 0, lastOnset = -Infinity;
+    for (let start = 0; start + window <= length; start += window) {
+      let sum = 0;
+      for (let offset = 0; offset < window; offset++) sum += channel.samples[start + offset] ** 2;
+      const level = Math.sqrt(sum / window);
+      if (level > previous * 1.25 && level > rms * .15 && start - lastOnset >= rate * .12) {
+        onsets++;
+        lastOnset = start;
+      }
+      previous = level;
+    }
+    if (onsets < 3) throw new Error('No steady beat could be detected in this audio.');
+    const source = channel.samples.subarray(0,length);
+    const peak = source.reduce((maximum,value) => Math.max(maximum,Math.abs(value)),0);
+    const analysis = audio.getChannelData(0);
+    for (let index = 0; index < length; index++) analysis[index] = source[index] * .95 / peak;
+    const { guess } = await import('web-audio-beat-detector');
+    let tempo;
+    try { tempo = await guess(audio,{minTempo,maxTempo}); }
+    catch { throw new Error('No steady beat could be detected in this audio.'); }
+    return 'Estimated BPM: ' + tempo.bpm + '\nFirst beat: ' + tempo.offset.toFixed(3) + ' s\nAnalyzed: ' + (length/rate).toFixed(2) + ' s';
+  },
+};
+
+visual['audio-noise-gate'] = editAudio([
+  number('threshold','Open threshold (dBFS)',-42,-100,0), number('reduction','Closed reduction (dB)',60,0,100),
+  number('attack','Attack (ms)',4,.1,1000,.1), number('release','Release (ms)',90,.1,2000,.1),
+], (audio,values) => {
+  const {rate,channels} = audio;
+  const threshold = 10 ** (Number(values.threshold) / 20);
+  const floor = 10 ** (-Number(values.reduction) / 20);
+  const attack = Math.exp(-1 / (Number(values.attack) / 1000 * rate));
+  const release = Math.exp(-1 / (Number(values.release) / 1000 * rate));
+  if ([threshold,floor,attack,release].some(value => !(value > 0 && value <= 1))) throw new Error('Enter valid gate settings.');
+  const output = channels.map(channel => new Float32Array(channel.length));
+  let envelope = 0, gain = floor;
+  for (let index = 0; index < channels[0].length; index++) {
+    let peak = 0;
+    for (const channel of channels) peak = Math.max(peak,Math.abs(channel[index]));
+    envelope = Math.max(peak,envelope * release);
+    const target = envelope >= threshold ? 1 : floor;
+    const coefficient = target > gain ? attack : release;
+    gain = target + coefficient * (gain - target);
+    channels.forEach((channel,position) => { output[position][index] = channel[index] * gain; });
+  }
+  return {rate,channels:output};
+}, 'gated');
 
 function stats(channels) {
   let peak = 0;
@@ -1851,9 +2245,9 @@ function streamRecording(recorder) {
       const blob = new Blob(chunks, { type });
       if (type.endsWith('/webm')) {
         try {
-          const { fixWebmDuration } = await import('@fix-webm-duration/fix');
-          const fixed = await fixWebmDuration(blob, performance.now() - started, { logger: false });
-          resolve(fixed.type === type ? fixed : fixed.slice(0, fixed.size, type));
+          const milliseconds = performance.now() - started;
+          const { fillWebmDuration } = await import('./webm-duration.js');
+          resolve(await fillWebmDuration(blob,milliseconds));
         } catch { resolve(blob); }
       } else resolve(blob);
     }, { once: true });
@@ -1866,7 +2260,8 @@ function recordingFile(name, blob, text) {
   return [{ name: name + '.' + extension, blob, preview: true, text }];
 }
 
-async function editVideo(video, values, file, operation) {
+async function editVideo(video, values, file, operation, {overlay, soundtrack, signal} = {}) {
+  signal?.throwIfAborted();
   const start = numeric(values.start);
   const end = Math.min(video.duration, numeric(values.end) || video.duration);
   if (end <= start) throw new Error('The end time should be later than the start time.');
@@ -1895,8 +2290,16 @@ async function editVideo(video, values, file, operation) {
   ctx.scale(values.horizontal ? -1 : 1, values.vertical ? -1 : 1);
   const frameWidth = region.width * scale;
   const frameHeight = region.height * scale;
-  const draw = () => ctx.drawImage(video, region.x, region.y, region.width, region.height,
-    -frameWidth / 2, -frameHeight / 2, frameWidth, frameHeight);
+  const draw = () => {
+    ctx.drawImage(video, region.x, region.y, region.width, region.height,
+      -frameWidth / 2, -frameHeight / 2, frameWidth, frameHeight);
+    if (overlay) {
+      ctx.save();
+      ctx.resetTransform();
+      overlay(ctx,output.width,output.height,video.currentTime);
+      ctx.restore();
+    }
+  };
   const fps = numeric(values.fps, 25);
   if (!output.captureStream) throw new Error('This browser does not support canvas video capture.');
   await videoSeek(video, start);
@@ -1908,15 +2311,30 @@ async function editVideo(video, values, file, operation) {
   let recording;
   let timeout;
   let ended;
+  let replacement;
   let closed = false;
   try {
     video.playbackRate = numeric(values.speed, 1);
     video.preservesPitch = true;
-    if (operation !== 'muted' && values.keepAudio !== false) {
+    if (soundtrack || operation !== 'muted' && values.keepAudio !== false) {
       audio = audioContext();
-      const source = audio.createMediaElementSource(video);
       const destination = audio.createMediaStreamDestination();
-      source.connect(destination);
+      if (soundtrack) {
+        const {channels,rate} = soundtrack;
+        if (![1,2,4,6].includes(channels.length)) throw new Error('Use a mono, stereo, quadraphonic or 5.1 soundtrack.');
+        destination.channelInterpretation = 'speakers';
+        const frames = channels[0].length;
+        const pad = values.loopAudio ? 0 : Math.max(0,Math.min(Math.round(rate*.12),Math.ceil((end-start)*rate)-frames));
+        const buffer = audio.createBuffer(channels.length,frames+pad,rate);
+        channels.forEach((channel,index) => buffer.copyToChannel(channel,index));
+        replacement = audio.createBufferSource();
+        replacement.buffer = buffer;
+        replacement.loop = values.loopAudio;
+        replacement.connect(destination);
+        video.muted = true;
+      } else {
+        audio.createMediaElementSource(video).connect(destination);
+      }
       destination.stream.getAudioTracks().forEach(track => stream.addTrack(track));
       await audio.resume();
     } else video.muted = true;
@@ -1930,19 +2348,26 @@ async function editVideo(video, values, file, operation) {
     };
     ended = stop;
     video.addEventListener('ended', ended, { once: true });
+    signal?.addEventListener('abort',stop,{once:true});
     interval = setInterval(() => {
       draw();
       if (video.currentTime >= end) stop();
     }, 1000 / fps);
     timeout = setTimeout(stop, (end - start) / video.playbackRate * 1000 + 500);
+    signal?.throwIfAborted();
     await video.play();
+    if (!closed) replacement?.start();
     const blob = await recording;
+    signal?.throwIfAborted();
     return recordingFile(filename(file.name) + '-' + operation, blob, output.width + ' × ' + output.height + ' px · ' +
       ((end - start) / video.playbackRate).toFixed(2) + ' s · ' + blob.size.toLocaleString() + ' bytes');
   } finally {
     clearInterval(interval);
     clearTimeout(timeout);
-    if (ended) video.removeEventListener('ended', ended);
+    if (ended) {
+      video.removeEventListener('ended', ended);
+      signal?.removeEventListener('abort',ended);
+    }
     if (recorder?.state === 'recording') {
       recorder.stop();
       await recording.catch(() => {});
@@ -1951,6 +2376,159 @@ async function editVideo(video, values, file, operation) {
     if (audio) await audio.close();
   }
 }
+
+const optionalSubtitles = field('subtitles','SRT or WebVTT subtitles','file',[],{accept:'.srt,.vtt,text/vtt,application/x-subrip',required:false});
+visual['video-burn-subtitles'] = {
+  fields:[videoFiles,optionalSubtitles,field('subtitleText','Or paste SRT or WebVTT','textarea',''),
+    number('captionSize','Caption size (% of frame height)',6,2,20,1),videoFormat,videoBitrate,videoFps,flag('keepAudio','Include original audio',true)],
+  async run(values,{signal} = {}) {
+    const {readPlainSubtitleCues} = await import('./subtitles.js');
+    const text = values.subtitles[0] ? await values.subtitles[0].text() : values.subtitleText;
+    const cues = (await readPlainSubtitleCues(text)).sort((a,b) => a.start-b.start);
+    const size = numeric(values.captionSize,6);
+    if (size < 2 || size > 20) throw new Error('Use a caption size from 2% to 20%.');
+    const file = filesOrThrow(values.files)[0];
+    return withVideo(file,video => {
+      if (!cues.some(cue => cue.start < video.duration*1000)) throw new Error('No subtitle cues overlap the video.');
+      let next = 0, active = [];
+      function overlay(ctx,width,height,time) {
+        const ms = time * 1000;
+        active = active.filter(cue => cue.end > ms);
+        while (next < cues.length && cues[next].start <= ms) {
+          if (cues[next].end > ms) active.push(cues[next]);
+          next++;
+        }
+        const font = Math.max(10,Math.round(height * size / 100));
+        ctx.font = '600 ' + font + 'px sans-serif';
+        const lines = active.flatMap(cue => cue.lines.flatMap(line => {
+          const output = [];
+          let current = '';
+          for (const word of line.split(/\s+/).filter(Boolean)) {
+            const joined = current ? current + ' ' + word : word;
+            if (current && ctx.measureText(joined).width > width*.86) {
+              output.push(current);
+              current = word;
+            } else current = joined;
+          }
+          if (current) output.push(current);
+          return output;
+        }));
+        const step = font * 1.25;
+        const bottom = height - Math.max(height*.055,font/2);
+        lines.slice(-Math.max(1,Math.floor(bottom/step))).reverse().forEach((line,index) => {
+          const y = bottom - index*step;
+          ctx.fillStyle = '#000000bd';
+          const span = Math.min(width*.92,ctx.measureText(line).width + font);
+          ctx.fillRect((width-span)/2,y-step,span,step);
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(line,width/2,y-step/2,width*.86);
+        });
+      }
+      return editVideo(video,values,file,'subtitled',{overlay,signal});
+    });
+  },
+};
+
+visual['video-replace-audio'] = {
+  fields:[videoFiles,field('soundtrack','Replacement audio','file',[],{accept:'audio/*,.wav,.mp3,.ogg,.flac,.m4a'}),
+    flag('loopAudio','Loop replacement audio when shorter'),videoFormat,videoBitrate,videoFps],
+  async run(values,{signal} = {}) {
+    const file = filesOrThrow(values.files)[0];
+    const track = filesOrThrow(values.soundtrack)[0];
+    const soundtrack = await unpackAudio(track);
+    return withVideo(file,video => editVideo(video,values,file,'new-audio',{soundtrack,signal}));
+  },
+};
+
+function playClip(video, draw, fps, signal) {
+  return new Promise((resolve,reject) => {
+    const cleanup = () => {
+      clearInterval(interval);
+      clearTimeout(timeout);
+      video.removeEventListener('ended',finish);
+      video.removeEventListener('error',failed);
+      signal?.removeEventListener('abort',cancel);
+    };
+    const finish = () => { cleanup(); resolve(); };
+    const failed = () => { cleanup(); reject(new Error('A video stopped before it could finish.')); };
+    const cancel = () => { cleanup(); reject(signal.reason); };
+    const timeout = setTimeout(failed,video.duration*1000 + 3000);
+    const interval = setInterval(draw,1000/fps);
+    video.addEventListener('ended',finish,{once:true});
+    video.addEventListener('error',failed,{once:true});
+    signal?.addEventListener('abort',cancel,{once:true});
+    draw();
+    video.play().catch(error => { cleanup(); reject(error); });
+  });
+}
+
+visual['video-joiner'] = {
+  fields:[pick('video/*,.m4v,.mkv,.webm',true,'Video clips'),videoFormat,videoBitrate,videoFps,
+    ...videoSizeFields.map(item => ({...item,default:item.name === 'width' ? 1280 : 720})),
+    flag('keepAudio','Include clip audio',true)],
+  async run(values,{signal} = {}) {
+    const files = filesOrThrow(values.files);
+    if (files.length < 2) throw new Error('Choose at least two video clips.');
+    if (files.length > 10) throw new Error('Join up to 10 clips at once.');
+    const clips = [];
+    async function record(index) {
+      signal?.throwIfAborted();
+      if (index < files.length) return withVideo(files[index],video => { clips.push(video); return record(index+1); });
+      const duration = clips.reduce((total,video) => total + video.duration,0);
+      const fps = Number(values.fps), maximumWidth = Number(values.width), maximumHeight = Number(values.height);
+      if (![fps,maximumWidth,maximumHeight].every(Number.isInteger) || fps < 1 || fps > 60 ||
+        maximumWidth < 16 || maximumWidth > 4096 || maximumHeight < 16 || maximumHeight > 4096) {
+        throw new Error('Choose a frame rate from 1 to 60 and dimensions from 16 to 4096 pixels.');
+      }
+      const first = clips[0];
+      const scale = Math.min(1,maximumWidth/first.videoWidth,maximumHeight/first.videoHeight);
+      const surface = canvas(Math.max(2,Math.floor(first.videoWidth*scale/2)*2),Math.max(2,Math.floor(first.videoHeight*scale/2)*2));
+      if (!surface.captureStream) throw new Error('This browser does not support canvas video capture.');
+      const ctx = surface.getContext('2d',{alpha:false});
+      const draw = video => {
+        const ratio = Math.min(surface.width/video.videoWidth,surface.height/video.videoHeight);
+        const width = video.videoWidth*ratio, height = video.videoHeight*ratio;
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0,0,surface.width,surface.height);
+        ctx.drawImage(video,(surface.width-width)/2,(surface.height-height)/2,width,height);
+      };
+      draw(first);
+      const stream = surface.captureStream(fps);
+      let audio, recorder, recording;
+      try {
+        if (values.keepAudio) {
+          audio = audioContext();
+          const destination = audio.createMediaStreamDestination();
+          for (const video of clips) audio.createMediaElementSource(video).connect(destination);
+          for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
+          await audio.resume();
+        } else clips.forEach(video => { video.muted = true; });
+        signal?.throwIfAborted();
+        recorder = mediaRecorder(stream,values);
+        recording = streamRecording(recorder);
+        for (const video of clips) {
+          signal?.throwIfAborted();
+          await playClip(video,() => draw(video),fps,signal);
+        }
+        recorder.stop();
+        const blob = await recording;
+        signal?.throwIfAborted();
+        return recordingFile('joined-video',blob,clips.length + ' clips · ' + surface.width + ' × ' + surface.height + ' px · ' + duration.toFixed(2) + ' s');
+      } finally {
+        for (const video of clips) video.pause();
+        if (recorder?.state === 'recording') {
+          recorder.stop();
+          await recording.catch(() => {});
+        }
+        stream.getTracks().forEach(track => track.stop());
+        await audio?.close();
+      }
+    }
+    return record(0);
+  },
+};
 
 for (const [slug, operation, fields] of [
   ['video-trim', 'trimmed', timeFields],

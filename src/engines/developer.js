@@ -1,4 +1,8 @@
 import { area, number, text, pick, flag, files, transform, output, pretty, b64, fromB64, utf, fromUtf, hex, escapeHtml, secureRandom } from './common.js';
+import { seo } from './seo.js';
+import { parseLocalXml } from './local-xml.js';
+import { jsonCodeGenerator } from './typed-code.js';
+import { cronSchedules } from './cron-schedules.js';
 
 const urlExample = 'https://example.com/tool?name=JellyKit%20Community&utm_source=sample#result';
 const preferredTz = ['UTC','America/New_York','America/Los_Angeles','Europe/London','Europe/Paris','Asia/Kolkata','Asia/Tokyo','Australia/Sydney'];
@@ -119,12 +123,61 @@ async function formatCode(value, parser) {
   return core.format(value,{parser,plugins:[plugin]});
 }
 const xmlExample='<workshop><project name="JellyKit Community"><local>true</local></project></workshop>';
+const tomlExample = '# Project settings\n[project]\nname = "JellyKit Community"\nlocal = true';
+const parseToml = (parse, input) => parse(input.replace(/^\ufeff/, ''), { integersAsBigInt: 'asNeeded' });
+async function formatToml(input) {
+  const { parseTOML } = await import('toml-eslint-parser');
+  const source = input.replace(/^\ufeff/, '');
+  const { tokens } = parseTOML(source);
+  const segments = [];
+  let cursor = 0;
+  for (const token of tokens) {
+    if (token.type !== 'Punctuator' || token.value !== '=') continue;
+    let [start, end] = token.range;
+    while (source[start - 1] === ' ' || source[start - 1] === '\t') start--;
+    while (source[end] === ' ' || source[end] === '\t') end++;
+    segments.push(source.slice(cursor, start), ' = ');
+    cursor = end;
+  }
+  segments.push(source.slice(cursor));
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  return output('formatted.toml', segments.join('').trimEnd() + newline, 'application/toml');
+}
+async function tomlToJson(input) {
+  const [{ parseTOML, traverseNodes, getStaticTOMLValue }, { LosslessNumber, stringify }] = await Promise.all([
+    import('toml-eslint-parser'), import('lossless-json'),
+  ]);
+  const source = input.replace(/^\ufeff/, '');
+  const ast = parseTOML(source);
+  traverseNodes(ast, {
+    enterNode(node) {
+      if (node.type === 'TOMLKey' && node.keys.some(part => ['__proto__', 'constructor', 'prototype'].includes(part.name ?? part.value))) {
+        throw new Error('Rename reserved object keys before converting this TOML to JSON.');
+      }
+      if (node.type !== 'TOMLValue') return;
+      if (node.kind === 'integer') {
+        node.value = new LosslessNumber(node.number === '-0' ? '-0' : String(node.bigint));
+      } else if (node.kind === 'float') {
+        const numeral = node.number.replace(/^\+/, '');
+        if (!/^-?\d/.test(numeral)) throw new Error('JSON cannot represent NaN or Infinity.');
+        node.value = new LosslessNumber(numeral);
+      } else if (node.value instanceof Date) {
+        node.value = source.slice(...node.range);
+      }
+    },
+    leaveNode() {},
+  });
+  return output('result.json', stringify(getStaticTOMLValue(ast), null, 2), 'application/json');
+}
+function jsonTomlValue(_, value) {
+  if (value === null) throw new Error('TOML does not support null values.');
+  if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
+    throw new Error('Use finite numbers within the safe integer range, or quote the value as a string.');
+  }
+  return value;
+}
 function xmlDoc(value) {
-  if (/<!DOCTYPE/i.test(value)) throw new Error('Remove the XML DOCTYPE to continue.');
-  const doc = new DOMParser().parseFromString(value,'application/xml');
-  const error=doc.querySelector('parsererror');
-  if (error) throw new Error(error.textContent.trim());
-  return doc;
+  return parseLocalXml(value);
 }
 function xmlFormat(value) {
   const doc=xmlDoc(value);
@@ -137,6 +190,25 @@ function xmlFormat(value) {
     return shallow+'\n'+content.map(child=>'  '.repeat(depth+1)+encode(child,depth+1)).join('\n')+'\n'+'  '.repeat(depth)+'</'+node.tagName+'>';
   };
   return [...doc.childNodes].map(node=>encode(node,0)).join('\n');
+}
+function xpath(value, { expression, namespaces }) {
+  const doc = xmlDoc(value);
+  const mapping = JSON.parse(namespaces || '{}');
+  if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping) || Object.values(mapping).some(url => typeof url !== 'string')) {
+    throw new Error('Enter a JSON object mapping namespace prefixes to URLs.');
+  }
+  const result = doc.evaluate(expression, doc, prefix =>
+    Object.hasOwn(mapping, prefix) ? mapping[prefix] : doc.documentElement.lookupNamespaceURI(prefix),
+  XPathResult.ANY_TYPE);
+  if (result.resultType === XPathResult.STRING_TYPE) return result.stringValue;
+  if (result.resultType === XPathResult.NUMBER_TYPE) return String(result.numberValue);
+  if (result.resultType === XPathResult.BOOLEAN_TYPE) return String(result.booleanValue);
+  const nodes = [], serializer = new XMLSerializer();
+  for (let node = result.iterateNext(); node; node = result.iterateNext()) {
+    nodes.push(node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.DOCUMENT_NODE
+      ? serializer.serializeToString(node) : node.nodeValue);
+  }
+  return pretty(nodes);
 }
 const mime = {
   png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',avif:'image/avif',gif:'image/gif',svg:'image/svg+xml',pdf:'application/pdf',json:'application/json',csv:'text/csv',tsv:'text/tab-separated-values',txt:'text/plain',md:'text/markdown',html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript',xml:'application/xml',yaml:'application/yaml',yml:'application/yaml',zip:'application/zip',gz:'application/gzip',wasm:'application/wasm',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',mp4:'video/mp4',webm:'video/webm',woff2:'font/woff2',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -314,6 +386,66 @@ function ipv6(value) {
 const cssU = transform(async value=>output('formatted.css',await formatCode(value,'css'),'text/css'),codeExamples.css);
 const htmlU = transform(async value=>output('formatted.html',await formatCode(value,'html'),'text/html'),codeExamples.html);
 export const developer = {
+  ...cronSchedules,
+  ...seo,
+  'json-code-generator': jsonCodeGenerator,
+  'phone-number-parser': transform(async (input, { country }) => {
+    const { parsePhoneNumberWithError } = await import('libphonenumber-js/max');
+    const context = country.trim().toUpperCase();
+    if (context && !/^[A-Z]{2}$/.test(context)) throw new Error('Use a two-letter default country code.');
+    const phone = parsePhoneNumberWithError(input.trim(), { defaultCountry:context || undefined, extract:false });
+    return pretty({ valid:phone.isValid(), possible:phone.isPossible(), e164:phone.number, country:phone.country ?? null,
+      international:phone.formatInternational(), national:phone.formatNational(), type:phone.getType() ?? null, extension:phone.ext ?? null });
+  }, '+44 20 7946 0958', [text('country','Default country code for national numbers','GB')]),
+  'iban-validator': transform(async input => {
+    if (!/^[a-z0-9\s]+$/i.test(input) || !input.trim()) throw new Error('Use IBAN letters and digits, with spaces if needed.');
+    const { default: iban, isValid, electronicFormat, printFormat } = await import('iban');
+    const parser = iban ?? { isValid, electronicFormat, printFormat };
+    const normalized = parser.electronicFormat(input);
+    const valid = parser.isValid(input);
+    return pretty({ valid, country:valid ? normalized.slice(0,2) : null,
+      electronic:normalized, print:parser.printFormat(normalized) });
+  }, 'GB82 WEST 1234 5698 7654 32'),
+  'mac-address-parser': transform(input => {
+    const raw = input.trim();
+    const valid = /^(?:[a-f0-9]{12}|[a-f0-9]{16}|(?:[a-f0-9]{2}:){5}[a-f0-9]{2}|(?:[a-f0-9]{2}:){7}[a-f0-9]{2}|(?:[a-f0-9]{2}-){5}[a-f0-9]{2}|(?:[a-f0-9]{2}-){7}[a-f0-9]{2}|(?:[a-f0-9]{4}\.){2,3}[a-f0-9]{4})$/i;
+    if (!valid.test(raw)) throw new Error('Enter a 48-bit or 64-bit MAC address.');
+    const pairs = raw.replace(/[.:-]/g,'').toUpperCase().match(/../g);
+    const first = parseInt(pairs[0],16);
+    return pretty({ colon:pairs.join(':'), hyphen:pairs.join('-'), bits:pairs.length * 8,
+      locallyAdministered:Boolean(first & 2), groupAddress:Boolean(first & 1), prefix:pairs.slice(0,3).join(':') });
+  }, '02:78:39:4A:BC:01'),
+  'javascript-formatter': transform(async (input, { language }) => {
+    const extension = { JavaScript:'js', JSX:'jsx', TypeScript:'ts', TSX:'tsx' }[language];
+    const typescript = extension === 'ts' || extension === 'tsx';
+    const [{ format }, parser, estree] = await Promise.all([
+      import('prettier/standalone'), typescript ? import('prettier/plugins/typescript') : import('prettier/plugins/babel'),
+      import('prettier/plugins/estree'),
+    ]);
+    const source = await format(input, { filepath:'source.' + extension, parser:typescript ? 'typescript' : 'babel', plugins:[parser, estree] });
+    return output('formatted.' + extension, source, 'text/plain');
+  }, codeExamples.javascript, [pick('language', 'Language', ['JavaScript','JSX','TypeScript','TSX'])]),
+  'javascript-minifier': transform(async (input, { module, mangle }) => {
+    const { minify } = await import('terser');
+    const { code } = await minify(input, { module, mangle, format: { comments: 'some' } });
+    return output('minified.js', code, 'text/javascript');
+  }, codeExamples.javascript, [flag('module', 'ECMAScript module'), flag('mangle', 'Shorten local names', true)]),
+  'ulid-generator': {
+    fields: [number('count', 'Number of ULIDs', 5, 1, 1000, 1)],
+    run({ count }) {
+      const length = Number(count);
+      if (!Number.isInteger(length) || length < 1 || length > 1000) throw new Error('Enter 1 to 1,000 ULIDs.');
+      const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+      const encode = (value, size) => Array.from({ length: size }, (_, index) =>
+        alphabet[Number((value >> BigInt((size - index - 1) * 5)) & 31n)],
+      ).join('');
+      const time = encode(BigInt(Date.now()), 10);
+      let randomness = crypto.getRandomValues(new Uint8Array(10)).reduce((acc, byte) => (acc << 8n) | BigInt(byte), 0n);
+      const ceiling = (1n << 80n) - BigInt(length);
+      if (randomness > ceiling) randomness -= BigInt(length);
+      return Array.from({ length }, (_, index) => time + encode(randomness + BigInt(index), 16)).join('\n');
+    },
+  },
   ...basex, ...uaTools,
   'regex-tester': { fields:[...regexFields,area('replacement','Replacement (optional)','$&')], run:values=>regexRun(values.replacement==='$&'?'match':'replace',values) },
   'regex-library': { fields:[pick('topic','Pattern',Object.keys(regexPatterns))],run:({topic})=>regexPatterns[topic] },
@@ -361,6 +493,21 @@ export const developer = {
   'yaml-json':transform(async (value,{mode})=>{const yaml=await import('yaml');return mode==='YAML to JSON'?output('result.json',pretty(yaml.parse(value)),'application/json'):output('result.yaml',yaml.stringify(JSON.parse(value)),'application/yaml');},yamlExample,[pick('mode','Direction',['YAML to JSON','JSON to YAML'])]),
   'xml-formatter':transform(value=>output('formatted.xml',xmlFormat(value),'application/xml'),xmlExample),
   'xml-validator':transform(value=>{xmlDoc(value);return 'Well-formed XML.';},xmlExample),
+  'xpath-tester': transform(xpath, xmlExample, [text('expression', 'XPath expression', '//project/@name'),
+    area('namespaces', 'Namespace prefixes as a JSON object (optional)', '{}')]),
+  'toml-validator': transform(async input => {
+    const { parse } = await import('smol-toml');
+    parseToml(parse, input);
+    return 'Valid TOML.';
+  }, tomlExample),
+  'toml-formatter': transform(formatToml, tomlExample),
+  'toml-to-json': transform(tomlToJson, tomlExample),
+  'json-to-toml': transform(async input => {
+    const { stringify } = await import('smol-toml');
+    const value = JSON.parse(input.replace(/^\ufeff/, ''), jsonTomlValue);
+    if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Enter a JSON object.');
+    return output('result.toml', stringify(value), 'application/toml');
+  }, '{"project":{"name":"JellyKit Community","local":true}}'),
   'cron-helper':transform(cron,'*/15 9-17 * * 1-5'),
   'http-status':transform(value=>filterReference(status,value),''),
   'http-headers-reference':transform(value=>filterReference(headerList,value),''),

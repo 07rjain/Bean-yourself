@@ -1,4 +1,5 @@
 import { area, number, text, pick, flag, output, transform, lines } from './common.js';
+import { subtitleTools } from './subtitles.js';
 
 const sample = 'JellyKit Community reads your files locally.\n\nEdit a photo or format some JSON.\nEdit a photo or format some JSON.';
 const markdown = '# JellyKit Community notes\n\nEdit **images** and [read the guide](https://developer.mozilla.org/).\n\n## Sample data\n\n- JSON\n- CSV';
@@ -80,7 +81,31 @@ const diff = (label, first) => transform(async (a,{ second }) => {
   const { createPatch } = await import('diff');
   return createPatch(label, a + '\n', second + '\n');
 }, first, [area('second', 'Revised text', first.replace('JellyKit Community', 'The toolbox').replace('locally', 'on your device'))]);
+function syllables(word) {
+  const letters = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (letters.length <= 3) return 1;
+  const groups = letters.replace(/(?:[^l]e|[^aeiouy]ed|[^aeiouy]es)$/, '').replace(/^y/, '').match(/[aeiouy]+/g);
+  return Math.max(1, groups?.length ?? 0);
+}
+function readability(value) {
+  const terms = value.match(/[a-z]+(?:['’][a-z]+)*/gi) ?? [];
+  if (!terms.length) throw new Error('Enter some English prose.');
+  const sentenceTotal = Math.max(1, sentenceCount(value));
+  const syllableTotal = terms.reduce((sum, term) => sum + syllables(term), 0);
+  const letterCount = terms.join('').replace(/['’]/g, '').length;
+  const perSentence = terms.length / sentenceTotal, perWord = syllableTotal / terms.length;
+  const complex = terms.filter(word => syllables(word) >= 3).length;
+  const metrics = {
+    'Flesch reading ease': 206.835 - 1.015 * perSentence - 84.6 * perWord,
+    'Flesch-Kincaid grade': .39 * perSentence + 11.8 * perWord - 15.59,
+    'Gunning Fog index': .4 * (perSentence + 100 * complex / terms.length),
+    'Coleman-Liau index': 5.88 * letterCount / terms.length - 29.6 / perSentence - 15.8,
+  };
+  return ['Estimated scores for English prose', ...Object.entries(metrics).map(([name, value]) => name + ': ' + value.toFixed(2)),
+    terms.length + ' words · ' + sentenceTotal + ' sentences · ' + syllableTotal + ' estimated syllables'].join('\n');
+}
 export const textTools = {
+  ...subtitleTools,
   ...caseEntries,
   ...fancy,
   'markdown-editor': transform(value => exportMarkdownHtml(value, true), markdown),
@@ -130,6 +155,20 @@ export const textTools = {
   }, sample, [flag('trim','Trim each line',true),flag('dedupe','Remove duplicates',true),flag('empty','Remove empty lines',true)]),
   'word-counter': transform(counts, sample),
   'text-analyzer': transform(value => counts(value) + '\n\nRepeated words\n' + repeated(words(lower(value))), sample),
+  'readability-score': transform(readability, 'Short sentences are often easier to read. Try a paragraph from your document.'),
+  'keyword-density': transform((value, { phrase }) => {
+    const source = words(lower(value)), search = words(lower(phrase));
+    if (!source.length || !search.length) throw new Error('Enter text and a target phrase.');
+    let matches = 0;
+    for (let index = 0; index <= source.length - search.length; index++) {
+      if (search.every((word, offset) => source[index + offset] === word)) {
+        matches++;
+        index += search.length - 1;
+      }
+    }
+    return matches + ' phrase matches · ' + source.length + ' words\nMatched words: ' +
+      (100 * matches * search.length / source.length).toFixed(2) + '%';
+  }, sample, [text('phrase','Target word or phrase','JellyKit Community')]),
   'character-counter': counter('Characters'),
   'reading-time': transform((value,{ speed }) => {
     if (speed <= 0) throw new Error('Enter a positive reading speed.');

@@ -1,4 +1,5 @@
 import reference from '../qa/reference-catalog.json';
+import { communityCatalog } from './community-catalog.js';
 
 export const categories = {
   images: ['Images', 'Edit, convert and optimize images.', '#6883ff'],
@@ -22,26 +23,34 @@ export const quickActions = [
 ];
 
 const bySlug = new Map();
-for (const items of Object.values(reference)) {
+export const byCategory = Object.fromEntries(Object.entries(reference).map(([category, items]) =>
+  [category, [...items, ...(communityCatalog[category] ?? [])]],
+));
+for (const items of Object.values(byCategory)) {
   for (const item of items) bySlug.set(item.slug, item);
 }
 
 export const toolsBySlug = Object.fromEntries(bySlug);
 export const allTools = [...bySlug.values()];
-export const byCategory = reference;
 export const toolUrl = slug => `/tools/${slug}/`;
 
 export function suggestions(file) {
   const name = file.name.toLowerCase();
+  if (/\.(glb|obj|stl)$/.test(name)) return ['3d-model-viewer', 'file-inspector'];
+  if (/\.hei[cf]s?$/.test(name) || /^image\/hei[cf]/.test(file.type)) return ['heic-converter', 'image-ocr', 'image-resize'];
+  if (/\.tiff?$/.test(name)) return ['tiff-converter', 'image-convert', 'image-ocr'];
+  if (/\.(qoi|jxl)$/.test(name)) return ['image-convert', 'image-resize', 'image-ocr'];
   if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|svg|bmp|ico)$/.test(name)) {
     return ['photo-editor', 'image-compress', 'image-convert', 'image-resize'];
   }
   if (name.endsWith('.pdf') || file.type === 'application/pdf') {
     return ['pdf-viewer', 'pdf-editor', 'pdf-merge', 'pdf-split', 'pdf-compress'];
   }
-  if (/\.jsonl?$/.test(name) || file.type === 'application/json') {
+  if (/\.(jsonl|ndjson)$/.test(name)) return ['jsonl-to-json', 'jsonl-to-csv', 'json-formatter'];
+  if (/\.json$/.test(name) || file.type === 'application/json') {
     return ['json-formatter', 'json-validator', 'json-to-csv'];
   }
+  if (/\.toml$/.test(name)) return ['toml-validator', 'toml-formatter', 'toml-to-json'];
   if (/\.(csv|tsv)$/.test(name)) return ['csv-studio', 'csv-cleaner', 'csv-to-json'];
   if (file.type.startsWith('audio/') || /\.(wav|mp3|ogg|flac|m4a)$/.test(name)) {
     return ['audio-trimmer', 'audio-converter', 'audio-waveform', 'file-inspector'];
