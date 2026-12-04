@@ -36,13 +36,13 @@ Each build generates `robots.txt`, `sitemap.xml` and `llms.txt`. Vercel Web Anal
 
 ## WebMCP
 
-Use **Copy AI prompt** on the dashboard or a tool page, then paste the prompt into an agent such as Codex, Claude Code, OpenCode, or Antigravity. Add your task below the prompt. Agents can use their browser controls or launch an isolated Chrome session via the local shell. File and device workflows depend on a browser session you can interact with.
+Use **Copy AI prompt** on the dashboard or a tool page, then paste the prompt into an agent such as Codex, Claude Code, OpenCode, or Antigravity. Add your task below the prompt. The dashboard prompt runs a JSON Formatter demo when pasted on its own. If the agent’s browser connection lacks native WebMCP, the prompt includes a command to launch a visible, isolated Chrome session on your device. File and device workflows depend on a browser session you can interact with.
 
 In a browser that supports WebMCP, an agent can call `find_tools` to search all tool routes and `open_tool` to open a workspace. Each workspace then exposes its own tool, such as `json_formatter`, `unit_converter`, or `pdf_merge`. The current tool unregisters when you leave its page. Agent inputs are validated and results appear in the existing UI.
 
 Choose local files and enter credentials in the workspace. File contents, credentials, and generated secrets stay in the workspace. WebMCP can return status, download counts, and workspace information such as 3D geometry bounds or image layer settings. The browser's normal camera, microphone, and screen permissions still apply. The HTTP Client requires a user to review and send a staged request.
 
-For local testing, enable `chrome://flags/#enable-webmcp-testing` in Chrome, then launch the app. Use **DevTools → Application → WebMCP** to inspect and call tools. For an HTTPS deployment that participates in the [Chrome WebMCP origin trial](https://developer.chrome.com/docs/ai/webmcp), set `BEAN_YOURSELF_WEBMCP_ORIGIN_TRIAL_TOKEN` to the token for that origin before running the build. Chrome's [WebMCP API update notes](https://developer.chrome.com/docs/ai/webmcp/updates) document version differences. The normal tool interface also works without WebMCP.
+For local testing, enable `chrome://flags/#enable-webmcp-testing` and relaunch Chrome. Use **DevTools → Application → WebMCP** to inspect and call tools. You can also check `await (document.modelContext ?? navigator.modelContext)?.getTools?.()` in the console. On the dashboard, expect `find_tools` and `open_tool`. An `undefined` result means the current browser session lacks the inspection API. For an HTTPS deployment that participates in the [Chrome WebMCP origin trial](https://developer.chrome.com/docs/ai/webmcp), set `BEAN_YOURSELF_WEBMCP_ORIGIN_TRIAL_TOKEN` to the token for that origin before running the build. Chrome's [WebMCP API update notes](https://developer.chrome.com/docs/ai/webmcp/updates) document version differences. The normal tool interface also works without WebMCP.
 
 ## Test inputs
 
