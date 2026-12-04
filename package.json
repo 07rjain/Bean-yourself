@@ -27,6 +27,7 @@
     "@terraformer/wkt": "2.2.2",
     "@tesseract.js-data/eng": "1.0.0",
     "@tmcw/togeojson": "7.1.4",
+    "@vercel/analytics": "^2.0.1",
     "ag-psd": "34.2.3",
     "asn1js": "4.1.0",
     "colorjs.io": "^0.7.1",

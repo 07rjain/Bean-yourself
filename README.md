@@ -22,7 +22,9 @@ npm run build
 npm run preview
 ```
 
-The build produces a static site in `dist/`. Vercel can deploy it using the included configuration. Tool and category pages are generated as static directories, so they open directly on static hosts. Set `BEAN_YOURSELF_ASSET_BASE` to a slash-delimited base path when deploying to a subdirectory. Set `BEAN_YOURSELF_SITE_URL` to the public site URL (including the subdirectory, if any) for link previews. The GitHub Pages workflow sets both values, and Vercel can supply the site URL from its system environment variables. Camera, microphone, screen capture, clipboard and cryptography features may require HTTPS or localhost.
+The build produces a static site in `dist/`. Vercel can deploy it using the included configuration. Tool and category pages are generated as static directories, so they open directly on static hosts. Set `BEAN_YOURSELF_ASSET_BASE` to a slash-delimited base path when deploying to a subdirectory. Set `BEAN_YOURSELF_SITE_URL` for an independent deployment to set its canonical URLs, sitemap and social previews. By default canonical URLs point to the public Bean Yourself site, including on the GitHub Pages mirror. Camera, microphone, screen capture, clipboard and cryptography features may require HTTPS or localhost.
+
+Each build generates `robots.txt`, `sitemap.xml` and `llms.txt`. Vercel Web Analytics runs on the public Bean Yourself origin after it is enabled in the Vercel project. Page-view URLs are reported without query strings or fragments.
 
 ## How processing works
 

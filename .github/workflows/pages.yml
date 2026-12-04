@@ -32,7 +32,6 @@ jobs:
       - run: npm run build
         env:
           BEAN_YOURSELF_ASSET_BASE: ${{ steps.pages.outputs.base_path }}/
-          BEAN_YOURSELF_SITE_URL: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

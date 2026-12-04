@@ -1,4 +1,4 @@
-import reference from '../qa/reference-catalog.json';
+import reference from '../qa/reference-catalog.json' with { type: 'json' };
 import { communityCatalog } from './community-catalog.js';
 
 export const categories = {

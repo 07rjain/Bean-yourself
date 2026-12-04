@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { inject } from '@vercel/analytics';
 import {
   Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, BriefcaseBusiness, Calculator, ChevronRight,
   Clipboard, Clock3, Code2, Database, File, FileText, House, Image, Menu, Moon, Palette, Plus,
@@ -13,7 +14,7 @@ import './style.css';
 import { allTools, byCategory, categories, quickActions, suggestions, toolsBySlug, toolUrl } from './catalog.js';
 import { bytes } from './engines/common.js';
 import { loadEngine } from './engine-registry.js';
-import { APP_NAME, APP_SLUG, APP_TAGLINE } from './brand.js';
+import { APP_NAME, APP_SLUG, APP_TAGLINE, SITE_URL, SOURCE_URL } from './brand.js';
 import { buildAgentPrompt } from './agent-prompt.js';
 import { engineRegistration, engineResult, textResult, useCatalogWebMcp, useWebMcpReview, useWebMcpTool, WebMcpReview } from './webmcp.js';
 
@@ -81,7 +82,7 @@ function App() {
   const parts = path.split('/');
   const tool = parts[1] === 'tools' ? toolsBySlug[parts[2]] : null;
   const category = tool?.category || (categories[parts[1]] ? parts[1] : '');
-  const displayName = tool?.name || categories[category]?.[0] || labels[path] || 'Page not found';
+  const displayName = tool?.name || (category ? categories[category][0] + ' tools' : labels[path] || 'Page not found');
   const engine = tool && loaded?.slug === tool.slug ? loaded.engine : null;
   const engineError = tool && loaded?.slug === tool.slug ? loaded.error : '';
   useEffect(() => {
@@ -265,8 +266,8 @@ function App() {
           : path === '/favorites/' ? <div className="shell"><h1>Favorites</h1>{favorites.length ? <div className="tool-grid">{favorites.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} {...cardProps}/>)}</div> : <Empty icon={Star} title="Pin your favorite tools" copy="Use a tool’s star button to save it here."/>}</div>
           : path === '/recent/' ? <div className="shell"><div className="section-title"><h1>Recent files</h1>{history.length > 0 && <button className="btn" onClick={() => setHistory([])}>Clear history</button>}</div><Recents history={history} /></div>
           : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section></div>
-          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p></div>
-          : path === '/about/' ? <div className="shell narrow prose"><h1>{APP_NAME}</h1><p>An independent, MIT-licensed toolbox with {enabled} browser-local tools.</p><p><a href="https://github.com/07rjain/jellykit-community" rel="noreferrer">Source and issue tracker</a></p></div>
+          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>The public site uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure page views. The app removes query strings and fragments from reported page URLs. Tool inputs and outputs are never sent to analytics.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p></div>
+          : path === '/about/' ? <div className="shell narrow prose"><h1>{APP_NAME}</h1><p>An independent, MIT-licensed toolbox with {enabled} browser-local tools.</p><p><a href={SOURCE_URL} rel="noreferrer">Source and issue tracker</a></p>{import.meta.env.PROD && <p><a href={base + '/llms.txt'}>Guide for AI agents</a></p>}</div>
           : <div className="shell"><h1>Page not found</h1><Link className="btn" nav={nav} to="/"><ArrowLeft size={16}/> Return home</Link></div>}
       </main>
     </div>
@@ -581,6 +582,15 @@ function ResultFile({ file, notify }) {
 function ResultText({ value, notify }) {
   return <div className="text-result"><pre>{value === '' ? '(empty result)' : value}</pre>
     <button className="btn" type="button" onClick={() => copyText(value, notify)}><Copy size={14}/> Copy</button></div>;
+}
+
+if (import.meta.env.PROD && location.origin === new URL(SITE_URL).origin) {
+  inject({
+    beforeSend(event) {
+      const { origin, pathname } = new URL(event.url, location.origin);
+      return { ...event, url: origin + pathname };
+    },
+  }, import.meta.env.VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG);
 }
 
 createRoot(document.getElementById('root')).render(<App/>);
