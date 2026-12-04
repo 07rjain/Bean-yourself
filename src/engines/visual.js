@@ -1,6 +1,7 @@
 import { pngInspection } from './png-inspection.js';
 import { pngAlphaTool } from './png-alpha.js';
 import { apngTools } from './apng.js';
+import { personSegmentation } from './person-segmentation.js';
 import { encodeBmp } from './bmp.js';
 import { tryDecodeHeic } from './heic.js';
 import { advancedEncode, decodeTiff, tryDecodeAdvancedRaster } from './raster-codecs.js';
@@ -443,6 +444,7 @@ async function layeredPhoto(image, values) {
 export const visual = {
   'png-alpha-channel': pngAlphaTool,
   ...apngTools,
+  ...personSegmentation,
   ...pngInspection,
   'image-auto-trim': eachImage([number('threshold', 'Trim alpha at or below', 0, 0, 254)], trimTransparent, { suffix: '-trimmed' }),
   'image-compress-to-size': {

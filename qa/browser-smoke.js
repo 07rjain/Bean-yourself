@@ -96,6 +96,8 @@ async function pdfFixtures(png) {
   outlines.set(PDFName.of('First'),firstRef);
   outlines.set(PDFName.of('Last'),secondRef);
   table.catalog.set(PDFName.of('Outlines'),root);
+  const layer = table.context.register(table.context.obj({ Type:'OCG', Name:PDFHexString.fromText('Workshop overlay') }));
+  table.catalog.set(PDFName.of('OCProperties'), table.context.obj({ OCGs:[layer], D:{ Order:[layer], OFF:[layer] } }));
   return {
     attached: new File([await extra.save()], 'form.pdf', { type: 'application/pdf' }),
     tables: new File([await table.save()],'bookmarked-tables.pdf',{type:'application/pdf'}),
@@ -112,9 +114,9 @@ async function pdfFixtures(png) {
 }
 
 export async function makeBrowserFixtures() {
-  const [png, jpg, workshop, appendix, json, csv, wav, mp4, heic, ocrImage, ocrPdf, tiff, signedPdf] = await Promise.all([
+  const [png, jpg, workshop, appendix, json, csv, wav, mp4, heic, ocrImage, ocrPdf, tiff, signedPdf, portrait] = await Promise.all([
     'rgba-grid.png', 'color-chart.jpg', 'workshop.pdf', 'appendix.pdf', 'project.json', 'inventory.csv', 'tone.wav', 'test-pattern.mp4',
-    'color-grid.heic', 'english-ocr.png', 'scanned-ocr.pdf', 'two-page.tiff', 'signed-rsa.pdf',
+    'color-grid.heic', 'english-ocr.png', 'scanned-ocr.pdf', 'two-page.tiff', 'signed-rsa.pdf', 'portrait-qa.jpg',
   ].map(fixture));
   const images = [png, jpg], documents = [workshop, appendix];
   const pngFrames = [png, new File([png], 'second-frame.png', { type:'image/png' })];
@@ -182,7 +184,9 @@ export async function makeBrowserFixtures() {
     'pdf-editor': { message: 'Annotation' },
     'pdf-bookmarks-export': { files: [tables] },
     'pdf-form-filler': { files: [attached], mode:'Fill fields', fieldValues:'{"testField":"Filled value"}' },
+    'pdf-layers': { files: [tables] },
     'pdf-verify-signatures': { files: [signedPdf] },
+    'person-background-remover': { files: [portrait] },
     'pdf-split-by-bookmark': { files: [tables] },
     'pdf-to-csv': { files: [tables], pages:'2' },
     'pdf-to-xlsx': { files: [tables] },
@@ -307,6 +311,24 @@ export async function verifyBrowserResult(slug, result, fixtures) {
     }
     if (slug === 'pdf-split') assert(Object.keys(unzipSync(new Uint8Array(await item.blob.arrayBuffer()))).length === 3, 'Wrong count in split archive');
     if (slug === 'pdf-split-by-bookmark') assert(Object.keys(unzipSync(new Uint8Array(await item.blob.arrayBuffer()))).length === 2, 'Wrong count in bookmark split');
+    if (slug === 'pdf-layers') {
+      const { groups } = JSON.parse(await item.blob.text());
+      assert(groups.length === 1 && groups[0].name === 'Workshop overlay' && groups[0].defaultVisible === false,
+        'The PDF layer report did not match the fixture');
+    }
+    if (slug === 'person-background-remover') {
+      const bitmap = await createImageBitmap(item.blob);
+      try {
+        assert(bitmap.width === 339 && bitmap.height === 512, 'Person cutout changed the input dimensions');
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(bitmap, 0, 0);
+        const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3];
+        assert(alpha(170, 142) > 245 && alpha(15, 15) < 20, 'Expected visible face and transparent background in the cutout');
+      } finally { bitmap.close(); }
+    }
+    if (slug === 'json-canonicalize') assert(await item.blob.text() === '{"10":"ten","2":"two","a":{"a":0,"b":2},"z":3}',
+      'RFC 8785 bytes do not match the sorted fixture');
     if (slug === 'pdf-to-cbz') assert(Object.keys(unzipSync(new Uint8Array(await item.blob.arrayBuffer()))).join() ===
       'page-0001.jpg,page-0002.jpg,page-0003.jpg', 'The comic archive page entries are incomplete or out of order');
     if (slug === 'pdf-verify-signatures') {

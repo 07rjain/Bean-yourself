@@ -52,7 +52,7 @@ The check visits each workspace in the current tab and replaces the workspace in
 
 ## Competitor expansion
 
-The [catalog audit](competitor-audit.md) records the source inventories and open workflows. The full Chrome 156 native WebMCP sweep passed 703 routes, reopened 487 downloads, and reported zero page errors. Independent Chrome UI and native WebMCP each passed 46 PNG and APNG cases, 28 model viewer cases, and 27 cron cases. Checks included exact 16-bit streams, alpha operations, frame disposal, model geometry and texture placement, and repeated or skipped local cron times. Other checks compared PDF field geometry and signature coverage, PSD layers, spreadsheet cells, SQLite integrity, and image and audio samples.
+The [catalog audit](competitor-audit.md) records the source inventories and open workflows. The full Chrome 156 native WebMCP sweep passed 708 routes, reopened 494 downloads, and reported zero page errors. Independent Chrome UI and native WebMCP each passed 46 PNG and APNG cases, 28 model viewer cases, 27 cron cases, 24 PDF layer cases, 18 CSS generator cases, 17 JSON canonicalization cases, and nine person segmentation cases. Checks included exact 16-bit streams, model texture placement, skipped and repeated local cron times, byte-preserving PDF revisions, and canonical JSON bytes. The person segmentation workflow ran both export modes on a static subpath build with assets loaded from the app's origin.
 
 ```js
 const { expansionSlugs, runBrowserSmoke } = await import('/qa/browser-smoke.js');

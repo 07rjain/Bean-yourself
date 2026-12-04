@@ -488,8 +488,66 @@ const clipPath = engine([
   return cardPreview('clip-path', {...declarations, background:fill}, '#edf0f9', codeBlock('.shape', declarations), '')
 })
 
+function downloadableStyle(preview, name, css) {
+  return [...preview, { name: name + '.css', blob: new Blob([css + '\n'], { type: 'text/css' }) }]
+}
+
+const cssFilter = engine([
+  number('blur', 'Blur (px)', 0, 0, 50),
+  number('brightness', 'Brightness (%)', 108, 0, 300),
+  number('contrast', 'Contrast (%)', 112, 0, 300),
+  number('saturate', 'Saturation (%)', 130, 0, 400),
+  number('hue', 'Hue rotation (degrees)', 24, -360, 360),
+  number('grayscale', 'Grayscale (%)', 0, 0, 100),
+  number('sepia', 'Sepia (%)', 0, 0, 100),
+  number('invert', 'Invert (%)', 0, 0, 100),
+  number('opacity', 'Opacity (%)', 100, 0, 100),
+], ({ blur, brightness, contrast, saturate, hue, grayscale, sepia, invert, opacity }) => {
+  const filters = [
+    blur && `blur(${px(blur)})`,
+    brightness !== 100 && `brightness(${percent(brightness)})`,
+    contrast !== 100 && `contrast(${percent(contrast)})`,
+    saturate !== 100 && `saturate(${percent(saturate)})`,
+    hue && `hue-rotate(${round(hue)}deg)`,
+    grayscale && `grayscale(${percent(grayscale)})`,
+    sepia && `sepia(${percent(sepia)})`,
+    invert && `invert(${percent(invert)})`,
+    opacity !== 100 && `opacity(${percent(opacity)})`,
+  ].filter(Boolean).join(' ') || 'none'
+  const css = codeBlock('.filtered', { filter: filters })
+  const art = filter => `<div style="width:174px;height:118px;border-radius:12px;filter:${filter};background:radial-gradient(circle at 65% 32%,#ffec9e 0 11%,transparent 11.4%),linear-gradient(24deg,#242366 0 31%,#7441ab 31.4% 49%,transparent 49.4%),linear-gradient(-22deg,#116b73 0 34%,#50a2a3 34.4% 51%,#e37a8c 51.4% 100%)"></div>`
+  const pair = `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:22px;text-align:center;color:#212432;font-size:13px;font-weight:700"><div>${art('none')}<p>Original</p></div><div>${art(filters)}<p>Filtered</p></div></div>`
+  return downloadableStyle(sample('css-filter', '#eef0fa', pair, css), 'filter', css)
+})
+
+const gradientText = engine([
+  text('value', 'Preview text', 'JellyKit Community'),
+  number('angle', 'Gradient angle (degrees)', 102, -360, 360),
+  area('stops', 'Colors and optional stop positions, one per line', '#7147c6 0%\n#b7417b 58%\n#a4402d 100%'),
+  color('fallback', 'Fallback text color', '#3e2867'),
+  color('background', 'Preview background', '#fff8ef'),
+], ({ value, angle, stops, fallback, background }) => {
+  if (!value.trim() || value.length > 120) throw new Error('Enter 1 to 120 characters of preview text.')
+  const fill = {
+    'background-image': `linear-gradient(${round(angle)}deg, ${gradientStops(stops).join(', ')})`,
+    '-webkit-background-clip': 'text', 'background-clip': 'text', color: 'transparent',
+  }
+  const css = codeBlock('.gradient-text', { color: fallback }) +
+    '\n\n@supports (background-clip: text) or (-webkit-background-clip: text) {\n' +
+    codeBlock('.gradient-text', fill).split('\n').map(line => '  ' + line).join('\n') + '\n}'
+  const styles = Object.entries(fill).map(([key, setting]) => `${key}:${setting}`).join(';')
+  const fontSize = Math.min(47, 22 + Math.floor(900 / value.length))
+  const columns = Math.floor(512 / (fontSize * 1.9))
+  const lines = value.split(/\r\n?|\n|\u2028|\u2029/).reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / columns)), 0)
+  const height = Math.max(210, Math.ceil(lines * fontSize * 1.1 + 52))
+  const label = `<div style="width:100%;text-align:center;white-space:pre-wrap;word-break:break-all;font-size:${fontSize}px;line-height:1.1;font-weight:900"><span style="${escapeHtml(styles)}">${escapeHtml(value)}</span></div>`
+  return downloadableStyle(sample('gradient-text', background, label, css, height), 'gradient-text', css)
+})
+
 export const design = {
   ...diagrams,
+  'css-filter-generator': cssFilter,
+  'css-gradient-text-generator': gradientText,
   'color-tools': colorFormats,
   'gradient-generator': gradient,
   'contrast-checker': contrastChecker,

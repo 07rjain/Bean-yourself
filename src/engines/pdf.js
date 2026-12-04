@@ -1245,6 +1245,14 @@ export const pdf = {
     return pdfDigitalSignatures(requireFile(files), options)
   }),
 
+  'pdf-layers': single([
+    select('operation','Action',['Inspect','Save layer defaults']),
+    area('visibility','New visibility by layer ID (JSON object)','{}'),
+  ], async ({files,...options}, runtime) => {
+    const { pdfOptionalContent } = await import('./pdf-optional-content.js')
+    return pdfOptionalContent(requireFile(files), options, runtime)
+  }),
+
   'pdf-to-cbz': single([
     select('format','Page image format',['JPEG','PNG']), ...dpiOnly,
     numberField('quality','JPEG quality (%)',92), passwordField('password','Open password (optional)'),

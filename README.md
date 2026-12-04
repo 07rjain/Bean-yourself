@@ -26,6 +26,7 @@ The build produces a static site in `dist/`. Vercel can deploy it using the incl
 - The host serves the app and its assets. Files are read in the browser and generated files are downloaded using local blob URLs. Hardware acceleration depends on the browser and device. HTTP Client is opt-in and sends requests to a URL you enter.
 - Some tools use shared input and result panels. Specialized layouts, option ranges, codecs and export formats can differ from the reference. Office-to-PDF conversion preserves common content but complex layouts may be simplified. Hardware recording depends on the platform and permissions.
 - English OCR loads its recognition model and worker from the app's origin. PDF-to-Word exports selectable text in an editable document. PDF-to-PowerPoint exports page images. Workbook splitting exports sheet cells and types.
+- The person cutout tool runs the bundled MediaPipe selfie model in the browser. The cutout and 3D preview tools require WebGL 2.
 
 ## WebMCP
 
@@ -46,3 +47,5 @@ For local testing, enable `chrome://flags/#enable-webmcp-testing` in Chrome, the
 Abhinav Jha’s original browser toolbox informed the tool inventory and workflows. This project has an independent implementation and is unaffiliated with that site. The MIT license applies to this implementation. The reference route names and catalog descriptions are identified separately in `qa/reference-catalog.json`. Dependencies retain their own licenses.
 
 The HEIC decoder uses heic-to 1.6.7 and libheif. The MP3 encoder uses the breezystack distribution of lamejs 1.2.7. The upstream repositories provide source, LGPL-3.0 license text, and build instructions. [heic-to](https://github.com/hoppergee/heic-to) · [libheif](https://github.com/strukturag/libheif/tree/v1.23.7) · [lamejs distribution](https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7)
+
+The person cutout tool ships Google’s unmodified Apache-2.0 MediaPipe Selfie Segmenter model and the corresponding browser runtime. [Model sources and license](src/assets/person-segmentation/NOTICE.md)

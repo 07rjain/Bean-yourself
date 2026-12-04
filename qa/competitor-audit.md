@@ -40,13 +40,16 @@ The audit compares each supplied site with JellyKit Community's original 546 rou
 - PDF to CBZ and CBZ to PDF for ordered comic pages. PNG alpha extraction, flattening, and inversion preserve original sample precision where the output supports it. APNG creation and extraction cover frame ordering, timing, loops and composited output.
 - An interactive local 3D viewer for static GLB, polygon OBJ, and ASCII or binary STL. It displays geometry bounds, renders orbit and preset views, and exports preview PNGs. GLB textures must be embedded. Compressed GLB, animation, skinning, and OBJ material libraries remain outside this viewer.
 - Five-field cron explanation, time zone calculations, and user or system crontab linting. The calculator skips nonexistent local times during clock changes and reports both instants for repeated local times. Crontab checks report syntax and never run commands.
+- RFC 8785 JSON canonicalization and CSS filters and gradient text with downloadable stylesheets and previews.
+- PDF layer inspection and default visibility editing. Exports retain the original PDF bytes and append a layer configuration revision. Signed PDFs and configurations with automatic layer-state rules support inspection only.
+- Local person segmentation with transparent cutout and grayscale mask exports. The bundled MediaPipe selfie model specializes in people in photos and uses a browser with WebAssembly and WebGL 2 support.
 
 The original inventory is recorded separately. Community routes and descriptions are in [community-catalog.js](../src/community-catalog.js). The browser and WebMCP smoke tests can run against these routes through their normal application entry points.
 
 ## Open capabilities
 
-- Advanced image layers, editable text and vector paths, smart objects, and wider PSD compatibility. Semantic background removal and image restoration remain open.
+- Advanced image layers, editable text and vector paths, smart objects, and wider PSD compatibility. General object segmentation and image restoration remain open.
 - Richer PDF-to-Office layout and complex table reconstruction, visual form placement, certificate-backed signing and trust validation, and advanced page editing.
 - More document and geographic formats, drag-and-drop diagram authoring, and richer local font and document inspection.
 - More media codecs and editing, advanced CSS and developer utilities, calculators, and browser-compatible alternatives to tools with a service dependency.
-- On-device text, image, and audio models beyond the English OCR model.
+- Broader on-device text, image, and audio models, including multilingual OCR and transcription.

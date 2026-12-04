@@ -17,6 +17,46 @@ export async function writeJsonLines(values) {
 const jsonlExample = '{"id":1,"name":"Ada"}\n{"id":2,"name":"Lin"}';
 const jsonFile = async value => output('result.json', (await import('lossless-json')).stringify(value, null, 2), 'application/json');
 
+function canonicalNode(node, source, depth = 0) {
+  if (depth > 300) throw new Error('Use JSON with at most 300 levels of nesting.');
+  if (node.type === 'string') {
+    if (!node.value.isWellFormed()) throw new Error('JSON strings must contain valid Unicode scalar values.');
+    for (const character of node.value) {
+      const codePoint = character.codePointAt(0);
+      if ((codePoint >= 0xfdd0 && codePoint <= 0xfdef) || (codePoint & 0xffff) >= 0xfffe) {
+        throw new Error('I-JSON strings cannot contain Unicode noncharacters.');
+      }
+    }
+    return JSON.stringify(node.value);
+  }
+  if (node.type === 'number') {
+    const number = Number(source.slice(node.offset, node.offset + node.length));
+    if (!Number.isFinite(number)) throw new Error('Use finite numbers representable as IEEE 754 doubles.');
+    return JSON.stringify(number);
+  }
+  if (node.type === 'array') return '[' + (node.children ?? []).map(item => canonicalNode(item, source, depth + 1)).join(',') + ']';
+  if (node.type === 'object') {
+    const properties = (node.children ?? []).map(({ children: [key, value] }) => [key, value]);
+    if (new Set(properties.map(([key]) => key.value)).size !== properties.length) throw new Error('Canonical JSON requires unique keys in each object.');
+    properties.sort(([left], [right]) => left.value < right.value ? -1 : left.value > right.value ? 1 : 0);
+    return '{' + properties.map(([key, value]) => canonicalNode(key, source, depth + 1) + ':' +
+      canonicalNode(value, source, depth + 1)).join(',') + '}';
+  }
+  return JSON.stringify(node.value);
+}
+
+async function canonicalJson(input) {
+  if (input.length > 200000) throw new Error('Enter a JSON document with at most 200,000 characters.');
+  const { parseTree, printParseErrorCode } = await import('jsonc-parser');
+  const errors = [];
+  let doc;
+  try { doc = parseTree(input, errors, { disallowComments: true }); }
+  catch { throw new Error('Use valid JSON with at most 300 levels of nesting.'); }
+  if (errors.length) throw new Error(printParseErrorCode(errors[0].error) + ' at offset ' + errors[0].offset + '.');
+  if (!doc) throw new Error('Enter a JSON value.');
+  return output('canonical.json', canonicalNode(doc, input), 'application/json');
+}
+
 async function jsonc(input) {
   const { parseTree, printParseErrorCode } = await import('jsonc-parser');
   const { LosslessNumber } = await import('lossless-json');
@@ -71,6 +111,7 @@ async function json5(input) {
 }
 
 export const jsonFormats = {
+  'json-canonicalize': transform(canonicalJson, '{"z":3,"2":"two","10":"ten","a":{"b":2,"a":-0}}'),
   'json-to-jsonl': transform(async input => {
     const { parse } = await import('lossless-json');
     const value = parse(input.replace(/^\ufeff/, ''));

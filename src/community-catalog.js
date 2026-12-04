@@ -20,6 +20,7 @@ const entries = {
     ['image-perspective-crop', 'Document Perspective Crop', 'Straighten a photo of a document using its four corner coordinates'],
     ['document-scanner', 'Document Scanner', 'Detect visible page edges in photos and export straightened PNG pages or one PDF'],
     ['image-color-background-remover', 'Remove Solid Image Background', 'Remove connected background color starting at the edges'],
+    ['person-background-remover', 'Person Background Remover', 'Separate people from a photo background and export a transparent PNG or mask'],
     ['image-layer-editor', 'Image Layer Editor', 'Stack images or open a raster PSD, edit layers and masks, then export PNG or PSD'],
   ],
   data: [
@@ -30,6 +31,7 @@ const entries = {
     ['jsonc-to-json', 'JSONC to JSON', 'Remove comments and trailing commas from JSONC'],
     ['json5-to-json', 'JSON5 to JSON', 'Convert JSON5 documents to standard JSON'],
     ['json-repair', 'JSON Repair', 'Repair common JSON syntax errors and download valid JSON'],
+    ['json-canonicalize', 'JSON Canonicalizer', 'Serialize JSON to deterministic RFC 8785 bytes using IEEE 754 numbers'],
     ['csv-transpose', 'CSV Transpose', 'Swap rows and columns in a CSV table'],
     ['csv-extract-columns', 'CSV Column Extractor', 'Select and reorder columns by name'],
     ['csv-column-redactor', 'CSV Column Redactor', 'Replace selected columns with fixed text or repeatable labels'],
@@ -110,6 +112,8 @@ const entries = {
     ['mac-address-parser', 'MAC Address Parser', 'Normalize MAC addresses and inspect assignment and group flags'],
   ],
   design: [
+    ['css-filter-generator', 'CSS Filter Generator', 'Preview CSS color and blur filters and download the generated stylesheet'],
+    ['css-gradient-text-generator', 'CSS Gradient Text Generator', 'Preview gradient text and export CSS with a solid-color fallback'],
     ['3d-model-viewer', '3D Model Viewer', 'Preview GLB, OBJ, or STL models and inspect their geometry in your browser'],
     ['mermaid-diagram-editor', 'Mermaid Diagram Editor', 'Render Mermaid flowcharts and other supported diagrams and export SVG or PNG'],
     ['sequence-diagram-generator', 'Sequence Diagram Generator', 'Render Mermaid sequence interactions and export SVG or PNG'],
@@ -129,6 +133,7 @@ const entries = {
   pdf: [
     ['base64-to-pdf', 'Base64 to PDF', 'Decode Base64 text or a PDF data URL into a downloadable PDF'],
     ['pdf-verify-signatures', 'Verify PDF Digital Signatures', 'Check supported digital signatures against signed PDF bytes and report revision coverage'],
+    ['pdf-layers', 'PDF Layers', 'Inspect optional-content groups and save new default layer visibility'],
     ['pdf-repair', 'PDF Repair', 'Rewrite recoverable PDF structure locally with qpdf'],
     ['pdf-linearize', 'PDF Fast Web View', 'Linearize a PDF for progressive loading on the web'],
     ['pdf-add-blank-page', 'Add Blank PDF Pages', 'Insert or append blank pages in a PDF'],
