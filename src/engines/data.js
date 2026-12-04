@@ -491,7 +491,7 @@ export const data = {
   'json-minifier': json(value => output('minified.json', JSON.stringify(value), 'application/json')),
   'json-sort-keys': json(value => exportJson(sortJson(value))),
   'json-flatten': json(value => exportJson(flatten(value))),
-  'json-unflatten': json(value => exportJson(unflatten(value)), [], '{"/project/name":"JellyKit Community","/project/local":true}'),
+  'json-unflatten': json(value => exportJson(unflatten(value)), [], '{"/project/name":"Bean Yourself","/project/local":true}'),
   'json-escape': transform(input => JSON.stringify(input), 'Say "hello".'),
   'json-unescape': json(value => { if (typeof value !== 'string') throw new Error('Enter a quoted JSON string.'); return value; }, [], '"Say \\"hello\\"."'),
   'json-path': json(async (value, { path }) => {

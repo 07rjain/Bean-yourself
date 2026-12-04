@@ -1,5 +1,6 @@
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { allTools, categories, toolUrl, toolsBySlug } from './catalog.js';
+import { APP_NAME } from './brand.js';
 
 const inputLimit = 200_000;
 const outputLimit = 1_300;
@@ -91,7 +92,7 @@ export function textResult(text) {
 export function engineResult(result, privateResult) {
   if (privateResult) {
     const downloads = Array.isArray(result) ? result.filter(item => item.blob instanceof Blob).length : 0;
-    return { status: 'ok', message: 'Result displayed in JellyKit Community.', downloads };
+    return { status: 'ok', message: `Result displayed in ${APP_NAME}.`, downloads };
   }
   if (!Array.isArray(result)) {
     const text = typeof result === 'string' ? result : JSON.stringify(result) ?? '';
@@ -104,7 +105,7 @@ export function engineResult(result, privateResult) {
     ...(text ? textResult(text) : {}),
     downloads: outputs.length,
     ...(outputs.length ? { formats: [...new Set(outputs.map(item => item.blob.type).filter(Boolean))].slice(0, 5) } : {}),
-    message: 'Full result displayed in JellyKit Community.',
+    message: `Full result displayed in ${APP_NAME}.`,
   };
 }
 
@@ -130,7 +131,7 @@ export function useWebMcpTool(definition, execute) {
       try {
         await context.registerTool({ ...definition, execute: run }, { signal: controller.signal });
       } catch (error) {
-        if (!controller.signal.aborted) console.warn('JellyKit Community WebMCP registration failed:', definition.name, error);
+        if (!controller.signal.aborted) console.warn(`${APP_NAME} WebMCP registration failed:`, definition.name, error);
       }
     })();
     return () => controller.abort();
@@ -190,11 +191,11 @@ const catalogSearch = toolDefinition({ slug: 'find-tools', name: 'Find tools' },
   query: textInput('Words in the tool name, category, or description.', 120),
   category: choiceInput('Optional category.', Object.keys(categories)),
   page: numberInput('Page number, starting at 1.', 1, allTools.length),
-}, { description: 'Find JellyKit Community tools. Use open_tool with a slug from the results to open a workspace and discover its callable tool.', readOnly: true });
+}, { description: `Find ${APP_NAME} tools. Use open_tool with a slug from the results to open a workspace and discover its callable tool.`, readOnly: true });
 
 const catalogOpen = toolDefinition({ slug: 'open-tool', name: 'Open tool' }, {
   slug: textInput('Exact tool slug returned by find_tools.', 60),
-}, { required: ['slug'], description: 'Open a JellyKit Community tool workspace in this tab. The workspace registers its callable WebMCP tool when it is ready.' });
+}, { required: ['slug'], description: `Open a ${APP_NAME} tool workspace in this tab. The workspace registers its callable WebMCP tool when it is ready.` });
 
 function waitForWorkspace(name, signal) {
   const context = document.modelContext ?? navigator.modelContext;

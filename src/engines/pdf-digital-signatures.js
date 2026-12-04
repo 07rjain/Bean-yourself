@@ -386,7 +386,7 @@ export async function pdfDigitalSignatures(file, { signal } = {}) {
     }
     return cachedKeys;
   }
-  const crypto = new CryptoEngine({ name: 'JellyKit Community', crypto: globalThis.crypto });
+  const crypto = new CryptoEngine({ name: 'Bean Yourself', crypto: globalThis.crypto });
   for (const candidate of candidates) {
     signal?.throwIfAborted();
     report.signatures.push(await inspectSignature(candidate, bytes, latestRevision, revisionCandidates, crypto));

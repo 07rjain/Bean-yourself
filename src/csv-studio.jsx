@@ -3,6 +3,7 @@ import { ArrowDownToLine, FileSpreadsheet, ScanSearch, Upload, WandSparkles } fr
 import Papa from 'papaparse';
 import { data } from './engines/data.js';
 import { choiceInput, textInput, useWorkspaceWebMcp } from './webmcp.js';
+import { APP_NAME } from './brand.js';
 
 const example = 'id,name,quantity\n1,Ada,12\n2,Lin,8\n3,Mo,21';
 const delimiters = { Auto: '', Comma: ',', Tab: '\t', Semicolon: ';', Pipe: '|' };
@@ -82,7 +83,7 @@ export function CsvStudio({ tool, incoming, remember }) {
       const result = await data['csv-chart'].run({ files: [], input: csv, label, value: numeric });
       if (chartVersion.current !== version || signal?.aborted) return { status: 'cancelled' };
       setChart({ blob: result[0].blob, url: URL.createObjectURL(result[0].blob) });
-      return { status: 'ok', message: 'Chart displayed in JellyKit Community.', downloads: 1 };
+      return { status: 'ok', message: `Chart displayed in ${APP_NAME}.`, downloads: 1 };
     } catch (e) {
       if (chartVersion.current !== version || signal?.aborted) return { status: 'cancelled' };
       setError(e.message);
@@ -102,7 +103,7 @@ export function CsvStudio({ tool, incoming, remember }) {
     filter: textInput('Optional case-insensitive row filter.', 200),
     label_column: textInput('Column containing chart labels.', 150),
     value_column: textInput('Numeric chart column.', 150),
-  }, { description: 'Display, profile, clean, or chart a CSV or TSV table in JellyKit Community. The current table remains in the workspace.' }, async (args, signal) => {
+  }, { description: `Display, profile, clean, or chart a CSV or TSV table in ${APP_NAME}. The current table remains in the workspace.` }, async (args, signal) => {
     const { csv, operation = 'table', delimiter: separator = csv == null ? delimiter : 'Auto', filter = '', label_column, value_column } = args;
     const source = csv ?? raw;
     if (!source.trim()) return { status: 'needs_input', message: 'Provide CSV text or open a table in the workspace.' };

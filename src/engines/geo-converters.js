@@ -3,7 +3,7 @@ import { area, files, output, pick } from './common.js';
 import { parseLocalXml } from './local-xml.js';
 import { geojson } from './structured-data.js';
 
-const gpxExample = `<gpx version="1.1" creator="JellyKit Community" xmlns="http://www.topografix.com/GPX/1/1">
+const gpxExample = `<gpx version="1.1" creator="Bean Yourself" xmlns="http://www.topografix.com/GPX/1/1">
   <wpt lat="47.6062" lon="-122.3321"><name>Seattle</name></wpt>
 </gpx>`;
 const kmlExample = `<kml xmlns="http://www.opengis.net/kml/2.2">

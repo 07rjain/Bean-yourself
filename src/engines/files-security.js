@@ -12,6 +12,7 @@ const multi = files('files', 'Choose local files', '', true);
 const passwordField = label => ({ ...text('password', label), type: 'password', required: true });
 const sha = async (value, algorithm = 'SHA-256') => hex(await crypto.subtle.digest(algorithm, value));
 const zipLibrary = async () => (await import('jszip')).default;
+// Keep the format marker stable so exports work across app versions.
 const envelope = 'JELLYKIT-COMMUNITY-AES-GCM-1';
 const legacyEnvelope = 'JELLYKIT-AES-GCM-1';
 const passwordAlphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_+=';
@@ -57,7 +58,7 @@ async function encrypt(payload, password, metadata) {
 }
 async function decrypt(payload, password) {
   let payloadObject;
-  try { payloadObject = JSON.parse(payload); } catch { throw new Error('Enter a JellyKit Community encrypted result.'); }
+  try { payloadObject = JSON.parse(payload); } catch { throw new Error('Enter an encrypted result in JSON format.'); }
   if (![envelope, legacyEnvelope].includes(payloadObject?.format)) throw new Error('Unrecognized encryption format.');
   try {
     const { salt, iv, metadata, ciphertext } = payloadObject;
@@ -243,11 +244,11 @@ export const filesSecurity = {
   'hash-generator': transform(async (value,{algorithm,secret})=>{
     if (!secret) return sha(utf(value),algorithm);
     return hex(await crypto.subtle.sign('HMAC',await hmacKey(secret,algorithm,'sign'),utf(value)));
-  },'JellyKit Community',[pick('algorithm','Algorithm',hashOptions),{...text('secret','HMAC secret (optional)'),type:'password'}]),
+  },'Bean Yourself',[pick('algorithm','Algorithm',hashOptions),{...text('secret','HMAC secret (optional)'),type:'password'}]),
   'file-hash': { fields:[multi,pick('algorithm','Algorithm',hashOptions)], async run({files,algorithm}) { requiredFile(files); return (await Promise.all(files.map(async file=>`${await sha(await file.arrayBuffer(),algorithm)}  ${file.name}`))).join('\n'); } },
   'jwt-inspect': jwtInspect,
   'jwt-decoder': jwtInspect,
-  'jwt-generator': { fields: [area('claims','Claims JSON','{"sub":"jellykit-community-example","local":true}'),pick('algorithm','Algorithm',['HS256','HS384','HS512']),passwordField('HMAC signing secret')], async run({claims,algorithm,password}) {
+  'jwt-generator': { fields: [area('claims','Claims JSON','{"sub":"bean-yourself-example","local":true}'),pick('algorithm','Algorithm',['HS256','HS384','HS512']),passwordField('HMAC signing secret')], async run({claims,algorithm,password}) {
     const parsed=JSON.parse(claims);
     if (!parsed || typeof parsed!=='object' || Array.isArray(parsed)) throw new Error('Claims must be an object.');
     const content=urlB64(utf(JSON.stringify({alg:algorithm,typ:'JWT'})))+'.'+urlB64(utf(JSON.stringify(parsed)));
@@ -258,7 +259,7 @@ export const filesSecurity = {
   'decrypt-text': { fields: [area('input','Encrypted text',''),passwordField('Password')], async run({input,password}) { return fromUtf((await decrypt(input,password)).value); } },
   'encrypt-file': { fields: [files(),passwordField('Password')], async run({files,password}) {
     const file=requiredFile(files);
-    return output(file.name+'.jellyenc',await encrypt(await file.arrayBuffer(),password,{kind:'file',name:file.name,type:file.type}),'application/json');
+    return output(file.name+'.encrypted.json',await encrypt(await file.arrayBuffer(),password,{kind:'file',name:file.name,type:file.type}),'application/json');
   }},
   'decrypt-file': { fields: [files('files','Choose encrypted file','.jellyenc,.json'),passwordField('Password')], async run({files,password}) {
     const file=requiredFile(files); const {value,metadata}=await decrypt(await file.text(),password);
@@ -271,7 +272,7 @@ export const filesSecurity = {
     if(type==='Ed25519') return keyFiles({name:'Ed25519'},['sign','verify']);
     return keyFiles({...rsaOptions,modulusLength:3072},['encrypt','decrypt']);
   }},
-  'ssh-key-generator': { fields: [text('comment','Comment','jellykit-community@local')], async run({comment}) {
+  'ssh-key-generator': { fields: [text('comment','Comment','bean-yourself@local')], async run({comment}) {
     const pair = await crypto.subtle.generateKey('Ed25519',true,['sign','verify']);
     const publicRaw=await crypto.subtle.exportKey('raw',pair.publicKey);
     const keyData=new Blob([encodePart('ssh-ed25519'),encodePart(publicRaw)]);

@@ -4,8 +4,9 @@ import { parseLocalXml } from './local-xml.js';
 import { jsonCodeGenerator } from './typed-code.js';
 import { cronSchedules } from './cron-schedules.js';
 import { tokenCounter } from './token-counter.js';
+import { APP_NAME } from '../brand.js';
 
-const urlExample = 'https://example.com/tool?name=JellyKit%20Community&utm_source=sample#result';
+const urlExample = 'https://example.com/tool?name=Bean%20Yourself&utm_source=sample#result';
 const preferredTz = ['UTC','America/New_York','America/Los_Angeles','Europe/London','Europe/Paris','Asia/Kolkata','Asia/Tokyo','Australia/Sydney'];
 const baseTransforms = {
   'hex-encoder': value => hex(utf(value)),
@@ -33,7 +34,7 @@ function parseUnits(value, radix, max) {
 const decodeUnits=(value,radix,max)=>parseUnits(value,radix,max).map(code=>String.fromCodePoint(code)).join('');
 const decodeByteUnits=(value,radix)=>fromUtf(Uint8Array.from(parseUnits(value,radix,255)));
 const modes=[pick('mode','Direction',['Encode','Decode'])];
-const basex=Object.fromEntries(Object.entries(baseTransforms).map(([slug,operation])=>[slug,transform(operation,slug==='hex-decoder'?'4a 65 6c 6c 79 4b 69 74 20 43 6f 6d 6d 75 6e 69 74 79':'JellyKit Community 🌐',slug.startsWith('hex-')?[]:modes)]));
+const basex=Object.fromEntries(Object.entries(baseTransforms).map(([slug,operation])=>[slug,transform(operation,slug==='hex-decoder'?'42 65 61 6e 20 59 6f 75 72 73 65 6c 66':'Bean Yourself 🌐',slug.startsWith('hex-')?[]:modes)]));
 const morse={A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',0:'-----',1:'.----',2:'..---',3:'...--',4:'....-',5:'.....',6:'-....',7:'--...',8:'---..',9:'----.', '.':'.-.-.-', ',':'--..--', '?':'..--..'};
 const morseBack=Object.fromEntries(Object.entries(morse).map(([key,value])=>[value,key]));
 function base32(input, mode) {
@@ -118,13 +119,13 @@ function uuid7() {
   const h=hex(data);
   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
 }
-const codeExamples = { html:'<!doctype html><main><h1>JellyKit Community</h1><p>Browser-local tools</p></main>', css:'main{margin:0 auto;width:min(100%,800px);background:#ffd84d;color:#181818}', javascript:'const files = ["image.png", "workshop.pdf"];\nconsole.log(files.join(" · "));' };
+const codeExamples = { html:'<!doctype html><main><h1>Bean Yourself</h1><p>Browser-local tools</p></main>', css:'main{margin:0 auto;width:min(100%,800px);background:#ffd84d;color:#181818}', javascript:'const files = ["image.png", "workshop.pdf"];\nconsole.log(files.join(" · "));' };
 async function formatCode(value, parser) {
   const [core, plugin]=await Promise.all([import('prettier/standalone'),parser==='html'?import('prettier/plugins/html'):import('prettier/plugins/postcss')]);
   return core.format(value,{parser,plugins:[plugin]});
 }
-const xmlExample='<workshop><project name="JellyKit Community"><local>true</local></project></workshop>';
-const tomlExample = '# Project settings\n[project]\nname = "JellyKit Community"\nlocal = true';
+const xmlExample='<workshop><project name="Bean Yourself"><local>true</local></project></workshop>';
+const tomlExample = '# Project settings\n[project]\nname = "Bean Yourself"\nlocal = true';
 const parseToml = (parse, input) => parse(input.replace(/^\ufeff/, ''), { integersAsBigInt: 'asNeeded' });
 async function formatToml(input) {
   const { parseTOML } = await import('toml-eslint-parser');
@@ -217,7 +218,7 @@ const mime = {
 const status = {100:'Continue',101:'Switching Protocols',200:'OK',201:'Created',202:'Accepted',204:'No Content',206:'Partial Content',301:'Moved Permanently',302:'Found',303:'See Other',304:'Not Modified',307:'Temporary Redirect',308:'Permanent Redirect',400:'Bad Request',401:'Unauthorized',403:'Forbidden',404:'Not Found',405:'Method Not Allowed',408:'Request Timeout',409:'Conflict',410:'Gone',413:'Content Too Large',415:'Unsupported Media Type',418:"I'm a teapot",422:'Unprocessable Content',429:'Too Many Requests',431:'Request Header Fields Too Large',451:'Unavailable For Legal Reasons',500:'Internal Server Error',501:'Not Implemented',502:'Bad Gateway',503:'Service Unavailable',504:'Gateway Timeout'};
 const headerList = {'Accept':'Response media types accepted by the client.', 'Content-Type':'Media type and optional character encoding of the request or response body.', 'Authorization':'Credentials for an authenticated request.', 'Cache-Control':'Caching directives for browsers and shared caches.', 'ETag':'Identifier for a version of a response.', 'If-None-Match':'Conditions a request on an ETag.', 'Origin':'Origin that initiated a cross-origin request.', 'Access-Control-Allow-Origin':'Origins allowed to read a CORS response.', 'Content-Security-Policy':'Restrictions on which resources a page may load.', 'Set-Cookie':'Stores a cookie in the client.', 'Vary':'Request headers that affect a cached response.'};
 const sqlExample='select category, count(*) as total from reports where active = true group by category order by total desc';
-const yamlExample='tool: JellyKit Community\nlocal: true\nformats:\n  - PNG\n  - PDF';
+const yamlExample='tool: Bean Yourself\nlocal: true\nformats:\n  - PNG\n  - PDF';
 const normalizeSql=sql=>sql.replace(/--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|`(?:``|[^`])*`|"(?:""|[^"])*"|\s+/g,part=>/^\s+$/.test(part)?' ':part.startsWith('--')||part.startsWith('/*')?' ':part).trim();
 function filterReference(items, input) {
   const q=input.toLowerCase().trim();
@@ -454,7 +455,7 @@ export const developer = {
   'regex-escape': transform(input=>input.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'open (local)?'),
   'regex-splitter': { fields:regexFields,run:values=>regexRun('split',values) },
   'regex-match-extractor': { fields:regexFields,run:values=>regexRun('match',values) },
-  'base64': { fields:[files('files','Choose a file (optional)','',false,false),area('input','Text','JellyKit Community 🌐'),flag('dataUrl','Wrap as a data URL')],async run({files,input,dataUrl}){
+  'base64': { fields:[files('files','Choose a file (optional)','',false,false),area('input','Text','Bean Yourself 🌐'),flag('dataUrl','Wrap as a data URL')],async run({files,input,dataUrl}){
     const file=files[0], encoded=b64(file?await file.arrayBuffer():utf(input));
     return dataUrl?'data:'+(file?.type||'text/plain;charset=utf-8')+';base64,'+encoded:encoded;
   }},
@@ -463,25 +464,25 @@ export const developer = {
     if(isData&&(index<0||!value.slice(0,index).endsWith(';base64')))throw new Error('Enter a Base64 data URL.');
     const data=fromB64((isData?value.slice(index+1):value).replace(/\s/g,''));
     return asBinary?[{name:'decoded.bin',blob:new Blob([data],{type:'application/octet-stream'})}]:fromUtf(data);
-  },'SmVsbHlLaXQgQ29tbXVuaXR5',[flag('asBinary','Download as binary')]),
-  'base32-encoder': transform((input,{mode})=>base32(input,mode),'JellyKit Community',modes),
-  'rot13': transform(value=>value.replace(/[a-z]/gi,c=>String.fromCharCode(c.charCodeAt(0)+(c.toLowerCase()<'n'?13:-13))),'JellyKit Community'),
-  'morse-code': transform((input,{mode})=>mode==='Encode'?[...input.toUpperCase()].map(key=>key===' '?'/':morse[key]??'?').join(' '):input.trim().split(/\s+/).map(key=>key==='/'?' ':morseBack[key]??'?').join(''),'JELLYKIT COMMUNITY',modes),
+  },b64(utf(APP_NAME)),[flag('asBinary','Download as binary')]),
+  'base32-encoder': transform((input,{mode})=>base32(input,mode),'Bean Yourself',modes),
+  'rot13': transform(value=>value.replace(/[a-z]/gi,c=>String.fromCharCode(c.charCodeAt(0)+(c.toLowerCase()<'n'?13:-13))),'Bean Yourself'),
+  'morse-code': transform((input,{mode})=>mode==='Encode'?[...input.toUpperCase()].map(key=>key===' '?'/':morse[key]??'?').join(' '):input.trim().split(/\s+/).map(key=>key==='/'?' ':morseBack[key]??'?').join(''),'BEAN YOURSELF',modes),
   'unicode-inspector': transform(value=>[...value].map(char=>`${JSON.stringify(char)} · U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')} · UTF-8 ${hex(utf(char))}`).join('\n'),'Aé 🌐'),
   'url-encoder': transform((value,{mode})=>mode==='Full URL'?encodeURI(value):encodeURIComponent(value),urlExample,[pick('mode','Encode',['Component','Full URL'])]),
-  'url-decoder': transform((value,{mode})=>mode==='Full URL'?decodeURI(value):decodeURIComponent(value.replaceAll('+',' ')),'JellyKit%20Community',[pick('mode','Decode',['Component','Full URL'])]),
+  'url-decoder': transform((value,{mode})=>mode==='Full URL'?decodeURI(value):decodeURIComponent(value.replaceAll('+',' ')),'Bean%20Yourself',[pick('mode','Decode',['Component','Full URL'])]),
   'url-cleaner': transform((value,{all})=>cleanUrl(value,all),urlExample,[flag('all','Remove all query parameters')]),
   'utm-cleaner': transform(value=>cleanUrl(value),urlExample),
   'url-parser': transform(urlParts,urlExample),
-  'query-string-parser': transform(value=>pretty(queryPairs(value)),'name=JellyKit%20Community&local=true'),
-  'query-string-builder': transform(encodeQuery,'name=JellyKit Community\nlocal=true'),
+  'query-string-parser': transform(value=>pretty(queryPairs(value)),'name=Bean%20Yourself&local=true'),
+  'query-string-builder': transform(encodeQuery,'name=Bean Yourself\nlocal=true'),
   'utm-builder': transform((value,values)=>{
     const url=new URL(value.trim());
     for(const key of ['source','medium','campaign','term','content']) if(values[key].trim())url.searchParams.set('utm_'+key,values[key].trim());
     return url.href;
   },'https://example.com/',[text('source','Source','newsletter'),text('medium','Medium','email'),text('campaign','Campaign','launch'),text('term','Term',''),text('content','Content','')]),
-  'html-entities': transform(escapeHtml,'<span>JellyKit Community & friends</span>'),
-  'html-decode': transform(async value=>(await import('he')).decode(value),'&lt;span&gt;JellyKit Community &amp; friends&lt;/span&gt;'),
+  'html-entities': transform(escapeHtml,'<span>Bean Yourself & friends</span>'),
+  'html-decode': transform(async value=>(await import('he')).decode(value),'&lt;span&gt;Bean Yourself &amp; friends&lt;/span&gt;'),
   'uuid-generator': {fields:[...randomFields,pick('version','Version',['v4','v7'])],run:({count,version})=>Array.from({length:count},()=>version==='v7'?uuid7():crypto.randomUUID()).join('\n')},
   'nanoid-generator': {fields:[...randomFields,number('length','ID length',21,1,128,1)],run:({count,length})=>Array.from({length:count},()=>secureRandom(length,'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-')).join('\n')},
   'timestamp-converter': transform(formatDate,'2025-01-15T12:00:00Z',dateFields),
@@ -509,7 +510,7 @@ export const developer = {
     const value = JSON.parse(input.replace(/^\ufeff/, ''), jsonTomlValue);
     if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Enter a JSON object.');
     return output('result.toml', stringify(value), 'application/toml');
-  }, '{"project":{"name":"JellyKit Community","local":true}}'),
+  }, '{"project":{"name":"Bean Yourself","local":true}}'),
   'cron-helper':transform(cron,'*/15 9-17 * * 1-5'),
   'http-status':transform(value=>filterReference(status,value),''),
   'http-headers-reference':transform(value=>filterReference(headerList,value),''),
@@ -527,13 +528,13 @@ export const developer = {
   'httpie-generator':httpGen('httpie'),
   'curl-converter':transform((value,{format})=>httpGen(format).run(readCurl(value)),"curl -X GET -H 'Accept: application/json' https://example.com/",[pick('format','Generate',['fetch','axios','httpie'])]),
   'git-commands':transform(value=>filterReference(gitCommands,value),''),
-  'ascii-table':transform(asciiTable,'name,format\nJellyKit Community,local\nWorkshop,PDF'),
+  'ascii-table':transform(asciiTable,'name,format\nBean Yourself,local\nWorkshop,PDF'),
   'gitignore-generator':{fields:[pick('template','Project',['Node','Python','Go','Rust','Java'])],run:({template})=>output('.gitignore',gitignore[template]+'\n'+gitignore.Common+'\n')},
   'conventional-commit':{fields:[pick('type','Type',['feat','fix','docs','style','refactor','perf','test','build','ci','chore','revert']),text('scope','Scope (optional)','data'),text('summary','Summary','add JSON export'),flag('breaking','Breaking change')],run:({type,scope,summary,breaking})=>{
     if(!summary.trim())throw new Error('Enter a summary.');
     return type+(scope.trim()?'('+scope.trim()+')':'')+(breaking?'!':'')+': '+summary.trim();
   }},
-  'git-branch-name':transform((value,{prefix})=>(prefix.trim()?prefix.trim().replace(/\/+$/,'')+'/':'')+(value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'untitled'),'JellyKit Community Browser Tools',[text('prefix','Prefix','feature')]),
+  'git-branch-name':transform((value,{prefix})=>(prefix.trim()?prefix.trim().replace(/\/+$/,'')+'/':'')+(value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'untitled'),'Bean Yourself Browser Tools',[text('prefix','Prefix','feature')]),
   'semver-parser':transform(value=>pretty(semver(value)),'1.2.3-beta.1+build.8'),
   'semver-calculator':transform((value,{bump})=>{let {major,minor,patch}=semver(value);if(bump==='Major'){major++;minor=0;patch=0;}else if(bump==='Minor'){minor++;patch=0;}else patch++;return [major,minor,patch].join('.');},'1.2.3',[pick('bump','Increment',['Patch','Minor','Major'])]),
   'github-url-parser':transform(value=>{const url=new URL(value.trim());if(url.hostname!=='github.com')throw new Error('Enter a github.com URL.');const [owner,repo,view,ref,...path]=url.pathname.split('/').filter(Boolean).map(decodeURIComponent);if(!repo)throw new Error('Enter a repository URL.');return pretty({owner,repo:repo.replace(/\.git$/,''),view,ref,path:path.join('/')||undefined});},'https://github.com/vitejs/vite/blob/main/README.md'),

@@ -1025,7 +1025,7 @@ const codes = {
     text('phone', 'Phone', '+1 555 0100'), text('email', 'Email', 'ada@example.com'), text('web', 'Website', 'https://example.com'), ...qrStyling,
   ], (values) => makeQr(contactPayload(values), values)),
   'qr-scanner': { Component: ScannerPanel },
-  'barcode-generator': barcode(['Code 128', 'EAN-13', 'UPC-A', 'EAN-8', 'Code 39'], 'JELLYKIT-COMMUNITY-123'),
+  'barcode-generator': barcode(['Code 128', 'EAN-13', 'UPC-A', 'EAN-8', 'Code 39'], 'BEAN-YOURSELF-123'),
   'ean-barcode': barcode(['EAN-13', 'EAN-8'], '400638133393'),
   'upc-barcode': barcode(['UPC-A'], '03600029145'),
 }

@@ -1,6 +1,6 @@
-# JellyKit Community
+# Bean Yourself
 
-An independent, open-source toolbox for processing files and data in your browser. It includes a 546-route reference catalog and additional tools based on the [browser tool catalog audit](qa/competitor-audit.md).
+Open-source tools that run in your browser. It includes a 546-route reference catalog and additional tools based on the [browser tool catalog audit](qa/competitor-audit.md).
 
 ## Run locally
 
@@ -18,7 +18,7 @@ npm run build
 npm run preview
 ```
 
-The build produces a static site in `dist/`. Vercel can deploy it using the included configuration. Tool and category pages are generated as static directories, so they open directly on static hosts. Set `JELLYKIT_ASSET_BASE` to a slash-delimited base path when deploying to a subdirectory. The GitHub Pages workflow does this automatically. Camera, microphone, screen capture, clipboard and cryptography features may require HTTPS or localhost.
+The build produces a static site in `dist/`. Vercel can deploy it using the included configuration. Tool and category pages are generated as static directories, so they open directly on static hosts. Set `BEAN_YOURSELF_ASSET_BASE` to a slash-delimited base path when deploying to a subdirectory. Set `BEAN_YOURSELF_SITE_URL` to the public site URL (including the subdirectory, if any) for link previews. The GitHub Pages workflow sets both values, and Vercel can supply the site URL from its system environment variables. Camera, microphone, screen capture, clipboard and cryptography features may require HTTPS or localhost.
 
 ## How processing works
 
@@ -36,7 +36,7 @@ In a browser that supports WebMCP, an agent can call `find_tools` to search all 
 
 Choose local files and enter credentials in the workspace. File contents, credentials, and generated secrets stay in the workspace. WebMCP can return status, download counts, and workspace information such as 3D geometry bounds or image layer settings. The browser's normal camera, microphone, and screen permissions still apply. The HTTP Client requires a user to review and send a staged request.
 
-For local testing, enable `chrome://flags/#enable-webmcp-testing` in Chrome, then launch the app. Use **DevTools → Application → WebMCP** to inspect and call tools. For an HTTPS deployment that participates in the [Chrome WebMCP origin trial](https://developer.chrome.com/docs/ai/webmcp), set `JELLYKIT_WEBMCP_ORIGIN_TRIAL_TOKEN` to the token for that origin before running the build. Chrome's [WebMCP API update notes](https://developer.chrome.com/docs/ai/webmcp/updates) document version differences. The normal tool interface also works without WebMCP.
+For local testing, enable `chrome://flags/#enable-webmcp-testing` in Chrome, then launch the app. Use **DevTools → Application → WebMCP** to inspect and call tools. For an HTTPS deployment that participates in the [Chrome WebMCP origin trial](https://developer.chrome.com/docs/ai/webmcp), set `BEAN_YOURSELF_WEBMCP_ORIGIN_TRIAL_TOKEN` to the token for that origin before running the build. Chrome's [WebMCP API update notes](https://developer.chrome.com/docs/ai/webmcp/updates) document version differences. The normal tool interface also works without WebMCP.
 
 ## Test inputs
 

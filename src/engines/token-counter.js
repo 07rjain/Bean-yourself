@@ -50,7 +50,7 @@ export const tokenCounter = {
   'token-counter': {
     action: 'Count tokens',
     fields: [fileField('files', 'Open UTF-8 text file (optional)', '.txt,.md,.csv,.json,.jsonl,.log,text/plain', false, false),
-      area('input', 'Or paste text (up to 200,000 UTF-8 bytes)', 'JellyKit Community runs locally.'),
+      area('input', 'Or paste text (up to 200,000 UTF-8 bytes)', 'Bean Yourself runs locally.'),
       pick('encoding', 'Tokenizer encoding', [...encodings.keys()]),
       flag('includeIds', 'Include up to 20,000 token IDs in the JSON download')],
     run: countTokens,

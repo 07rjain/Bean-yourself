@@ -13,7 +13,7 @@ import './style.css';
 import { allTools, byCategory, categories, quickActions, suggestions, toolsBySlug, toolUrl } from './catalog.js';
 import { bytes } from './engines/common.js';
 import { loadEngine } from './engine-registry.js';
-import { APP_NAME, APP_SLUG } from './brand.js';
+import { APP_NAME, APP_SLUG, APP_TAGLINE } from './brand.js';
 import { buildAgentPrompt } from './agent-prompt.js';
 import { engineRegistration, engineResult, textResult, useCatalogWebMcp, useWebMcpReview, useWebMcpTool, WebMcpReview } from './webmcp.js';
 
@@ -24,21 +24,22 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const normalizeRoute = path => path.replace(/\/?$/, '/');
 const routePath = () => normalizeRoute(base && location.pathname.startsWith(base + '/') ? location.pathname.slice(base.length) : location.pathname === base ? '/' : location.pathname);
 const storageKey = key => APP_SLUG + '-' + key;
-const legacyKey = key => 'jellykit-' + key;
+const legacyPrefixes = ['jellykit-community-', 'jellykit-'];
 function readStored(key, fallback) {
-  try {
-    const value = localStorage.getItem(storageKey(key)) ?? localStorage.getItem(legacyKey(key));
-    return JSON.parse(value) ?? fallback;
-  } catch {
-    return fallback;
+  for (const candidate of [storageKey(key), ...legacyPrefixes.map(prefix => prefix + key)]) {
+    try {
+      const value = JSON.parse(localStorage.getItem(candidate));
+      if (value !== null) return value;
+    } catch { /* Try the next saved value. */ }
   }
+  return fallback;
 }
 function useStored(key, fallback) {
   const [value, set] = useState(() => readStored(key, fallback));
   useEffect(() => {
     try {
       localStorage.setItem(storageKey(key), JSON.stringify(value));
-      localStorage.removeItem(legacyKey(key));
+      for (const prefix of legacyPrefixes) localStorage.removeItem(prefix + key);
     } catch { /* Storage is optional. */ }
   }, [key, value]);
   return [value, set];
@@ -207,7 +208,7 @@ function App() {
     <input ref={picker} type="file" multiple hidden onChange={event => { receive(event.target.files, true); event.target.value = ''; }} />
     <aside className={'sidebar' + (mobileMenu ? ' mobile-open' : '')} aria-label="Sidebar">
       <div className="sidebar-brand">
-        <Link nav={nav} to="/" className="brand" aria-label={APP_NAME}><img src={base + "/mark.svg"} alt="" /><span>{APP_NAME}</span></Link>
+        <Link nav={nav} to="/" className="brand" aria-label={APP_NAME}><img src={base + '/mark.svg'} alt="" width="32" height="32"/><span>{APP_NAME}</span></Link>
         <button className="icon bare collapse" aria-label="Toggle sidebar" onClick={() => setCollapsed(!collapsed)}><PanelLeftClose size={17} /></button>
         <button className="icon bare mobile-close" aria-label="Close menu" onClick={() => setMobileMenu(false)}><X size={20} /></button>
       </div>
@@ -290,16 +291,18 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, copyAgentP
   return <div className="shell dashboard">
     <div className="hero-grid">
       <section>
-        <p className="eyebrow hero-label"><i/> {APP_NAME} · Runs in your browser</p>
-        <h1>Everything<br/>you need.<small>Right in your <mark>browser.</mark></small></h1>
-        <p className="intro">Images. PDFs. Data. Code. Files. <strong>All processed directly inside your browser,</strong> so your files stay on this device.</p>
+        <div className="hero-brand">
+          <h1>{APP_NAME}</h1>
+          <img className="hero-mascot" src={base + '/mark.svg'} alt="" width="128" height="128"/>
+        </div>
+        <p className="intro"><strong>{APP_TAGLINE}</strong><br/>Edit images and PDFs, format data, and work with local files.</p>
         <div className="hero-ai-action">
           <button className="btn" onClick={copyAgentPrompt}><Copy size={15}/> Copy AI prompt</button>
           <span>Paste into Codex, Claude Code, OpenCode, or Antigravity.</span>
         </div>
-        <section className="drop-card" aria-label="Universal drop">
-          <div className="drop-top"><div className="drop-plus"><Plus size={36} strokeWidth={3}/></div><span className="badge">Universal drop</span></div>
-          <h2>Drop anything</h2><p>Choose a file and pick a tool.</p>
+        <section className="drop-card" aria-labelledby="drop-title">
+          <div className="drop-plus"><Plus size={36} strokeWidth={3}/></div>
+          <h2 id="drop-title">Drop a file</h2><p>Pick a tool after you open it.</p>
           <div className="drop-actions"><button className="btn primary" onClick={() => picker.current?.click()}>Choose file</button><button className="btn pale" onClick={paste}><Clipboard size={16}/> Paste <Hotkey code="V"/></button></div>
           <p className="eyebrow drop-caption"><i/> Processing stays on this device</p>
         </section>
@@ -310,8 +313,7 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, copyAgentP
         </div>
       </section>
       <section className="featured">
-        <div className="status-card"><span className="stamp"><Code2 size={20}/></span><strong>Open-source toolbox</strong><Link to="/about/" nav={nav}>About <ArrowRight size={14}/></Link></div>
-        <p className="eyebrow">Featured tools</p>
+        <h2>Featured tools</h2>
         <div className="featured-grid">{preferred.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} compact {...props}/>)}</div>
       </section>
     </div>

@@ -227,7 +227,7 @@ const textShadow = engine([
   pick('mode', 'Shadow style', ['Custom layers', '3D stack', 'Hard offset']),
   area('layers', 'Custom layers (x y blur | color)', '2 3 0 | #e35b78\n6 7 9 | #23265b55'),
   size('depth', 'Depth', 5, 24), color('shadow', 'Stack or offset color', '#e35b78'), color('foreground', 'Text color', '#151228'),
-  color('background', 'Preview background', '#fff5db'), text('value', 'Preview text', 'JellyKit Community'),
+  color('background', 'Preview background', '#fff5db'), text('value', 'Preview text', 'Bean Yourself'),
 ], ({ mode, layers, depth, shadow, foreground, background, value }) => {
   let style
   if (mode === 'Custom layers') style = shadowRows(layers, true)
@@ -521,7 +521,7 @@ const cssFilter = engine([
 })
 
 const gradientText = engine([
-  text('value', 'Preview text', 'JellyKit Community'),
+  text('value', 'Preview text', 'Bean Yourself'),
   number('angle', 'Gradient angle (degrees)', 102, -360, 360),
   area('stops', 'Colors and optional stop positions, one per line', '#7147c6 0%\n#b7417b 58%\n#a4402d 100%'),
   color('fallback', 'Fallback text color', '#3e2867'),

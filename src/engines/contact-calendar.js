@@ -3,7 +3,7 @@ import { area, files, output, pick } from './common.js';
 const csvContacts = 'full_name,given_name,family_name,email,phone,organization,note\nAda Lovelace,Ada,Lovelace,ada@example.com,+12025550123,Workshop,Example contact';
 const csvEvents = 'summary,start,end,description,location,rrule\nWorkshop,2027-01-08T10:00:00Z,2027-01-08T11:00:00Z,Local event,Studio,';
 const vcardSample = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nN:Lovelace;Ada;;;\r\nEMAIL:ada@example.com\r\nEND:VCARD\r\n';
-const icsSample = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//JellyKit Community//Calendar//EN\r\nBEGIN:VEVENT\r\nUID:workshop@example.com\r\nDTSTAMP:20270107T120000Z\r\nDTSTART:20270108T100000Z\r\nDTEND:20270108T110000Z\r\nSUMMARY:Workshop\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+const icsSample = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Bean Yourself//Calendar//EN\r\nBEGIN:VEVENT\r\nUID:workshop@example.com\r\nDTSTAMP:20270107T120000Z\r\nDTSTART:20270108T100000Z\r\nDTEND:20270108T110000Z\r\nSUMMARY:Workshop\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
 
 const csvFile = { accept: '.csv,text/csv', label: 'CSV file' };
 const vcardFile = { accept: '.vcf,.vcard,text/vcard,text/x-vcard', label: 'vCard files' };
@@ -198,7 +198,7 @@ function makeEvent(ICAL, row) {
   if (!row.summary?.trim() || !row.start?.trim()) throw new Error('Each event row needs summary and start.');
   const event = new ICAL.Component('vevent');
   const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-  event.addPropertyWithValue('uid', row.uid?.trim() || crypto.randomUUID() + '@jellykit-community.local');
+  event.addPropertyWithValue('uid', row.uid?.trim() || crypto.randomUUID() + '@bean-yourself.local');
   event.addPropertyWithValue('dtstamp', ICAL.Time.fromDateTimeString(timestamp));
   event.addPropertyWithValue('summary', row.summary);
   if ([['start', 'start_tzid'], ['end','end_tzid']].some(([name, zone]) =>
@@ -273,7 +273,7 @@ export const contactCalendar = {
     const [ICAL, rows] = await Promise.all([getIcal(), parseCsv(input)]);
     const calendar = new ICAL.Component('vcalendar');
     calendar.addPropertyWithValue('version', '2.0');
-    calendar.addPropertyWithValue('prodid', '-//JellyKit Community//Calendar//EN');
+    calendar.addPropertyWithValue('prodid', '-//Bean Yourself//Calendar//EN');
     rows.forEach(row => calendar.addSubcomponent(makeEvent(ICAL, row)));
     return output('events.ics', ending(calendar.toString()), 'text/calendar');
   }),

@@ -18,7 +18,7 @@ async function checkedNumberParser() {
 const sample = '{"name":"Ada","roles":["writer","reviewer"]}';
 const analysisSample = '{"customer":{"name":"Sam","email":"sam@example.com"},"order":9007199254740993,"items":[{"sku":"A-1"}]}';
 const geoSample = '{"type":"MultiPoint","coordinates":[[2.35151,48.85668],[4.90414,52.36757]]}';
-const xmlSample = '<project kind="toolkit"><name>JellyKit Community</name><local>true</local></project>';
+const xmlSample = '<project kind="toolkit"><name>Bean Yourself</name><local>true</local></project>';
 
 function pointer(value, query, mode = 'read') {
   if (query === '') return value;
@@ -335,7 +335,7 @@ export const structuredData = {
     const dialect = Object.values(dialects).find(([uri]) => uri === declared || uri.replace(/^http:/, 'https:') === declared);
     if (declared && !dialect) throw new Error('Choose a supported JSON Schema dialect.');
     if (dialect && dialect !== requested) await dialect[1]();
-    const uri = 'https://jellykit.invalid/schema/' + crypto.randomUUID();
+    const uri = 'https://bean-yourself.invalid/schema/' + crypto.randomUUID();
     const document = json(input, 'Invalid JSON document', parse);
     for (const protocol of ['http', 'https', 'file']) removeUriSchemePlugin(protocol);
     setShouldValidateFormat(true);
