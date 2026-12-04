@@ -38,6 +38,7 @@
     "fflate": "^0.8.3",
     "gifenc": "^1.0.3",
     "gifuct-js": "^2.1.2",
+    "gpt-tokenizer": "4.1.2",
     "he": "^2.0.0",
     "heic-to": "1.6.7",
     "iban": "^0.0.14",

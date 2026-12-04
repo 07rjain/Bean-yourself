@@ -3,6 +3,7 @@ import { seo } from './seo.js';
 import { parseLocalXml } from './local-xml.js';
 import { jsonCodeGenerator } from './typed-code.js';
 import { cronSchedules } from './cron-schedules.js';
+import { tokenCounter } from './token-counter.js';
 
 const urlExample = 'https://example.com/tool?name=JellyKit%20Community&utm_source=sample#result';
 const preferredTz = ['UTC','America/New_York','America/Los_Angeles','Europe/London','Europe/Paris','Asia/Kolkata','Asia/Tokyo','Australia/Sydney'];
@@ -387,6 +388,7 @@ const cssU = transform(async value=>output('formatted.css',await formatCode(valu
 const htmlU = transform(async value=>output('formatted.html',await formatCode(value,'html'),'text/html'),codeExamples.html);
 export const developer = {
   ...cronSchedules,
+  ...tokenCounter,
   ...seo,
   'json-code-generator': jsonCodeGenerator,
   'phone-number-parser': transform(async (input, { country }) => {

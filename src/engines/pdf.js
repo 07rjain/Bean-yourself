@@ -1292,6 +1292,42 @@ export const pdf = {
     return [{...download,name:stem(file.name) + '.pdf'}]
   }),
 
+  'tiff-to-pdf': tool([
+    {name:'files',label:'TIFF image or multipage scan',type:'file',accept:'.tif,.tiff,image/tiff',multiple:false},
+    pagesField(),
+    select('paper','Size',['Fit using TIFF resolution','Fit using pixels',...papers]),
+  ], async ({files,pages,paper}, {signal} = {}) => {
+    const file = requireFile(files,'TIFF')
+    const { openTiffPages } = await import('./tiff-pages.js')
+    const { pageCount, readPages } = await openTiffPages(file,{signal})
+    const output = await PDFDocument.create()
+    const selected = range(pages,pageCount).map(index => index + 1)
+    for await (const {imageData,width,height,dpiX,dpiY} of readPages(selected)) {
+      signal?.throwIfAborted()
+      const canvas = makeCanvas(width,height)
+      try {
+        canvas.getContext('2d').putImageData(imageData,0,0)
+        const image = await output.embedPng(await (await canvasBlob(canvas)).arrayBuffer())
+        const fitDpi = paper === 'Fit using TIFF resolution'
+        const contentWidth = fitDpi && dpiX ? width * 72 / dpiX : width
+        const contentHeight = fitDpi && dpiY ? height * 72 / dpiY : height
+        const scale = Math.min(1,14400 / Math.max(contentWidth,contentHeight))
+        const size = pagePaper[paper] ? [...pagePaper[paper]] : [contentWidth * scale, contentHeight * scale]
+        if (pagePaper[paper] && contentWidth > contentHeight) size.reverse()
+        const [pageWidth,pageHeight] = size
+        const factor = Math.min(pageWidth / contentWidth,pageHeight / contentHeight)
+        const drawnWidth = contentWidth * factor, drawnHeight = contentHeight * factor
+        output.addPage(size).drawImage(image,{
+          x:(pageWidth - drawnWidth) / 2, y:(pageHeight - drawnHeight) / 2, width:drawnWidth, height:drawnHeight,
+        })
+      } finally {
+        canvas.width = 0
+      }
+    }
+    signal?.throwIfAborted()
+    return [{name:stem(file.name) + '.pdf',blob:new Blob([await output.save()],{type:pdfType})}]
+  }),
+
   'images-to-pdf': tool([
     imageFile('files','Images in page order',true,true), select('paper','Page size',['Fit images',...papers]),
     select('orientation','Paper orientation',['Auto','Portrait','Landscape']), numberField('margin','Margin (pt)',0),

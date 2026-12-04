@@ -49,3 +49,5 @@ Abhinav Jha’s original browser toolbox informed the tool inventory and workflo
 The HEIC decoder uses heic-to 1.6.7 and libheif. The MP3 encoder uses the breezystack distribution of lamejs 1.2.7. The upstream repositories provide source, LGPL-3.0 license text, and build instructions. [heic-to](https://github.com/hoppergee/heic-to) · [libheif](https://github.com/strukturag/libheif/tree/v1.23.7) · [lamejs distribution](https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7)
 
 The person cutout tool ships Google’s unmodified Apache-2.0 MediaPipe Selfie Segmenter model and the corresponding browser runtime. [Model sources and license](src/assets/person-segmentation/NOTICE.md)
+
+The Token Counter uses gpt-tokenizer and OpenAI’s tiktoken vocabulary data. [Tokenizer and Unicode notices](public/licenses/token-counter.txt)

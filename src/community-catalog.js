@@ -82,6 +82,7 @@ const entries = {
   ],
   developer: [
     ['cron-expression-parser', 'Cron Expression Parser', 'Validate and explain a five-field cron expression or named schedule'],
+    ['token-counter', 'Token Counter', 'Count plain-text tokens locally with o200k_base, cl100k_base, or p50k_base'],
     ['cron-next-run-calculator', 'Cron Next Run Calculator', 'Calculate upcoming cron runs in a chosen time zone'],
     ['crontab-checker', 'Crontab Checker', 'Check user or system crontab lines and report syntax issues'],
     ['toml-validator', 'TOML Validator', 'Check TOML syntax and see parser diagnostics'],
@@ -155,6 +156,7 @@ const entries = {
     ['pdf-to-csv', 'PDF Text Tables to CSV', 'Extract aligned selectable PDF text to one CSV per page'],
     ['pdf-to-bmp', 'PDF to BMP', 'Render selected PDF pages as individual bitmap images'],
     ['pdf-to-tiff', 'PDF to TIFF', 'Render selected PDF pages as individual TIFF images'],
+    ['tiff-to-pdf', 'TIFF to PDF', 'Convert ordered pages from a TIFF scan into one PDF'],
     ['pdf-to-cbz', 'PDF to CBZ', 'Render selected PDF pages into an ordered comic book archive'],
     ['cbz-to-pdf', 'CBZ to PDF', 'Put comic book archive images into a PDF in natural filename order'],
     ['pdf-color-adjust', 'Adjust PDF Page Colors', 'Render PDF pages in grayscale, inverted color, or adjusted brightness and contrast'],

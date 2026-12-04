@@ -1,6 +1,6 @@
 # Browser QA fixtures
 
-These synthetic files contain sample data only. Coordinates use a top-left origin and zero-based pixels. PDF page numbers start at 1.
+These fixtures contain sample data. Image coordinates use a top-left origin and zero-based pixels. PDF page numbers start at 1.
 
 | Fixture | Known properties and checks |
 | --- | --- |

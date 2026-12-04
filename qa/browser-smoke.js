@@ -210,6 +210,7 @@ export async function makeBrowserFixtures() {
     'sqlite-viewer': { files: [database] },
     'text-to-pdf': { text: 'Plain unicode 漢字 demo' },
     'tiff-converter': { files: [tiff], page: 2 },
+    'tiff-to-pdf': { files: [tiff], paper:'Fit using pixels' },
     'video-burn-subtitles': { subtitleText:'1\n00:00:00,100 --> 00:00:01,900\nBrowser captions' },
     'video-joiner': { files:[mp4,new File([mp4],'second-clip.mp4',{type:mp4.type})] },
     'video-replace-audio': { soundtrack:[wav] },
@@ -308,6 +309,8 @@ export async function verifyBrowserResult(slug, result, fixtures) {
       if (slug === 'pdf-unlock') assert(parsed.getPageCount() === 3, 'Unlocked page count mismatch');
       if (slug === 'cbz-to-pdf') assert(parsed.getPageCount() === 2 && parsed.getPage(0).getWidth() === 480 &&
         parsed.getPage(1).getWidth() === 640, 'CBZ import lost the natural page order');
+      if (slug === 'tiff-to-pdf') assert(parsed.getPageCount() === 2 && parsed.getPage(0).getWidth() === 16 &&
+        parsed.getPage(1).getWidth() === 12, 'TIFF import lost a page or changed its dimensions');
     }
     if (slug === 'pdf-split') assert(Object.keys(unzipSync(new Uint8Array(await item.blob.arrayBuffer()))).length === 3, 'Wrong count in split archive');
     if (slug === 'pdf-split-by-bookmark') assert(Object.keys(unzipSync(new Uint8Array(await item.blob.arrayBuffer()))).length === 2, 'Wrong count in bookmark split');

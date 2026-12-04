@@ -38,11 +38,13 @@ The audit compares each supplied site with JellyKit Community's original 546 rou
 - Raster image layers with reordering, bitmap masks, opacity, blend modes, and editable PSD export. The PSD workflow supports 8-bit RGB raster layers. Groups, text, smart objects, and advanced effects remain open. Document Scanner detects four visible page edges and exports straightened PNGs or a multipage PDF. Use its rotation control when a page needs to be turned for reading.
 - Base64 to PDF, document-info date editing, PDF to BMP and TIFF, raster PDF color adjustments, and integrity verification for supported detached digital signatures. The signature report identifies signed byte coverage and leaves signer trust and revocation unassessed.
 - PDF to CBZ and CBZ to PDF for ordered comic pages. PNG alpha extraction, flattening, and inversion preserve original sample precision where the output supports it. APNG creation and extraction cover frame ordering, timing, loops and composited output.
+- Multipage classic TIFF to PDF with page selection, rotation and mirroring from TIFF metadata, and optional resolution-aware sizing. BigTIFF and unsupported sample layouts produce a conversion error.
 - An interactive local 3D viewer for static GLB, polygon OBJ, and ASCII or binary STL. It displays geometry bounds, renders orbit and preset views, and exports preview PNGs. GLB textures must be embedded. Compressed GLB, animation, skinning, and OBJ material libraries remain outside this viewer.
 - Five-field cron explanation, time zone calculations, and user or system crontab linting. The calculator skips nonexistent local times during clock changes and reports both instants for repeated local times. Crontab checks report syntax and never run commands.
 - RFC 8785 JSON canonicalization and CSS filters and gradient text with downloadable stylesheets and previews.
 - PDF layer inspection and default visibility editing. Exports retain the original PDF bytes and append a layer configuration revision. Signed PDFs and configurations with automatic layer-state rules support inspection only.
 - Local person segmentation with transparent cutout and grayscale mask exports. The bundled MediaPipe selfie model specializes in people in photos and uses a browser with WebAssembly and WebGL 2 support.
+- Local token counts for plain text and optional token IDs using the o200k_base, cl100k_base, and p50k_base vocabularies. Counts exclude chat wrappers.
 
 The original inventory is recorded separately. Community routes and descriptions are in [community-catalog.js](../src/community-catalog.js). The browser and WebMCP smoke tests can run against these routes through their normal application entry points.
 
