@@ -36,7 +36,7 @@ Each build generates `robots.txt`, `sitemap.xml` and `llms.txt`. Vercel Web Anal
 
 ## WebMCP
 
-Use **Copy AI prompt** on the dashboard or a tool page, then paste the prompt into an agent such as Codex, Claude Code, OpenCode, or Antigravity. Add your task below the prompt. The dashboard prompt runs a JSON Formatter demo when pasted on its own. If the agent’s browser connection lacks native WebMCP, the prompt includes a command to launch a visible, isolated Chrome session on your device. File and device workflows depend on a browser session you can interact with.
+Use **Copy AI prompt** on the dashboard or a tool page, then paste the prompt into an agent such as Codex, Claude Code, OpenCode, or Antigravity. Add your task below the prompt. The dashboard prompt runs a JSON Formatter demo when pasted on its own. The agent should use your default browser or the one you name and ask before starting another browser or profile. For ordinary tasks it can use the same browser’s page controls if native WebMCP is unavailable. For native WebMCP tests it reports which capability is missing. File and device workflows depend on a browser session you can interact with.
 
 In a browser that supports WebMCP, an agent can call `find_tools` to search all tool routes and `open_tool` to open a workspace. Each workspace then exposes its own tool, such as `json_formatter`, `unit_converter`, or `pdf_merge`. The current tool unregisters when you leave its page. Agent inputs are validated and results appear in the existing UI.
 

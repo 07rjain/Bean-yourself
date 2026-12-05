@@ -173,8 +173,7 @@ function App() {
   async function copyAgentPrompt() {
     const siteUrl = new URL(base + '/', location.origin).href;
     const pageUrl = new URL(base + path, location.origin).href;
-    const sessionId = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
-    const prompt = buildAgentPrompt({ siteUrl, pageUrl, tool, sessionId });
+    const prompt = buildAgentPrompt({ siteUrl, pageUrl, tool });
     try {
       await navigator.clipboard.writeText(prompt);
       setMessage('Prompt copied. Paste it into your AI agent.');
