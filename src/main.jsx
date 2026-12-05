@@ -442,6 +442,7 @@ const defaults = fields => Object.fromEntries(fields.map(field => [field.name, f
 function EngineForm({ tool, engine, incoming, remember, notify }) {
   const [values, setValues] = useState(() => defaults(engine.fields));
   const [result, setResult] = useState(null);
+  const [deferredPreview, setDeferredPreview] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const job = useRef(false);
@@ -467,6 +468,7 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
     try {
       const processed = await engine.run(input, { signal });
       if (signal?.aborted) return { status: 'cancelled' };
+      setDeferredPreview(Boolean(signal));
       setResult(processed ?? '');
       return engineResult(processed, privateResult);
     } catch (e) {
@@ -521,7 +523,7 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
       {error && <p className="error" role="alert">{error}</p>}
       {busy && <p className="muted">Processing on this device…</p>}
       {!busy && result === null && !error && <Empty icon={PackageOpen} title="Results appear here" copy="Enter your input and run the tool."/>}
-      {result !== null && (Array.isArray(result) ? result.map((file, index) => <ResultFile key={file.name + index} file={file} notify={notify}/>) :
+      {result !== null && (Array.isArray(result) ? result.map((file, index) => <ResultFile key={file.name + index} file={file} deferredPreview={deferredPreview} notify={notify}/>) :
         <ResultText value={typeof result === 'string' ? result : JSON.stringify(result, null, 2)} notify={notify}/>)}
     </section>
   </div>;
@@ -563,12 +565,19 @@ export async function copyText(value, notify) {
   try { await navigator.clipboard.writeText(value); notify?.('Copied to clipboard.'); }
   catch { notify?.('Clipboard access is unavailable. Select the result to copy it.'); }
 }
-function ResultFile({ file, notify }) {
+function ResultFile({ file, deferredPreview, notify }) {
   const [url, setUrl] = useState('');
+  const [readyPreview, setReadyPreview] = useState(null);
   const type = file.blob?.type || '';
   const srcdoc = file.html == null ? '' : '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; script-src ' +
     (file.scripts ? "\'unsafe-inline\'" : "\'none\'") + '; base-uri \'none\'; form-action \'none\'">' +
     String(file.html).replace(/<meta\b[^>]*>/gi, '');
+  useEffect(() => {
+    if (!srcdoc || !deferredPreview) return;
+    // Let Chrome deliver the WebMCP response before navigating the sandboxed iframe.
+    const timer = setTimeout(() => setReadyPreview(file), 50);
+    return () => clearTimeout(timer);
+  }, [srcdoc, deferredPreview, file]);
   useEffect(() => {
     setUrl('');
     if (!file.blob || !(type.startsWith('image/') || type.startsWith('video/') || type.startsWith('audio/') || type === 'application/pdf')) return;
@@ -578,7 +587,7 @@ function ResultFile({ file, notify }) {
   }, [file.blob, type]);
   const preview = typeof file.preview === 'string' && /^(data:image\/|blob:)/.test(file.preview) ? file.preview : '';
   return <div className="output">
-    {srcdoc && <iframe className="safe-preview" title={file.name || 'Preview'} sandbox={file.scripts ? 'allow-scripts' : ''} srcDoc={srcdoc}/>}
+    {srcdoc && (!deferredPreview || readyPreview === file) && <iframe className="safe-preview" title={file.name || 'Preview'} sandbox={file.scripts ? 'allow-scripts' : ''} srcDoc={srcdoc}/>}
     {(preview || (url && file.preview !== false && type.startsWith('image/'))) && <img className="output-preview" src={preview || url} alt={file.name || 'Result preview'}/>}
     {url && type.startsWith('audio/') && <audio src={url} controls/>}
     {url && type.startsWith('video/') && <video src={url} controls/>}

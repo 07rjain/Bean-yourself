@@ -223,8 +223,7 @@ export const textTools = {
     template.content.querySelectorAll('script,style,template').forEach(e => e.remove());
     return template.content.textContent;
   }, '<p>Open <strong>your files</strong>.</p>'),
-  'smart-quotes': transform(value => value.replace(/(^|[\s(\[{])"/g,'$1“').replaceAll('"','”')
-    .replace(/(^|[\s(\[{])'/g,'$1‘').replaceAll("'",'’').replaceAll('...','…'), 'She said, "I\'m ready..."'),
+  'smart-quotes': transform(value => value.replace(/[“”„‟]/g, '"').replace(/[‘’‚‛]/g, "'"), 'She said, “I’m ready…”'),
   'fancy-text-generator': transform((value,{ style }) => styled(value,style), 'Bean Yourself 123', [pick('style','Style',[...Object.keys(unicodeStyles),'Strikethrough','Upside down','Small caps'])]),
   'fancy-to-plain-text': transform(value => value.normalize('NFKC').replaceAll('\u0336',''), '𝐉𝐞𝐥𝐥𝐲𝐊𝐢𝐭 𝐂𝐨𝐦𝐦𝐮𝐧𝐢𝐭𝐲 ①'),
   'social-character-counter': transform(value => {
@@ -235,19 +234,28 @@ export const textTools = {
   'line-break-formatter': transform(value => trimLines(value).replace(/\n{3,}/g, '\n\n'), 'Line one\n\n\n Line two '),
   'hashtag-formatter': transform(value => [...new Set(value.split(/[\s,]+/).filter(Boolean).map(tag => tag.replace(/[^\p{L}\p{N}_]/gu,'')).filter(Boolean))].map(tag => '#' + tag).join(' '), 'BeanYourself, OpenSource, #browser'),
   'thread-splitter': transform((value, { limit }) => {
+    if (!Number.isInteger(limit) || limit < 10 || limit > 5000) throw new Error('Choose a limit from 10 to 5,000 characters.');
     const posts = [];
-    let chunk = '';
-    for (const token of value.trim().split(/\s+/)) {
-      if ([...token].length > limit) {
-        if (chunk) posts.push(chunk);
-        chunk = '';
-        const chars = [...token];
-        for (let i=0;i<chars.length;i+=limit) posts.push(chars.slice(i,i+limit).join(''));
-      } else if ([...chunk, ' ', ...token].length > limit && chunk) {
-        posts.push(chunk); chunk = token;
-      } else chunk += (chunk ? ' ' : '') + token;
+    const prefix = () => `${posts.length + 1}. `;
+    const available = () => limit - prefix().length;
+    const add = content => posts.push(prefix() + content.join(''));
+    let chunk = [];
+    for (const token of value.trim().split(/\s+/).filter(Boolean)) {
+      const characters = Array.from(token);
+      if (chunk.length && chunk.length + 1 + characters.length <= available()) {
+        chunk.push(' ', ...characters);
+        continue;
+      }
+      if (chunk.length) add(chunk);
+      let start = 0;
+      while (characters.length - start > available()) {
+        const end = start + available();
+        add(characters.slice(start, end));
+        start = end;
+      }
+      chunk = characters.slice(start);
     }
-    if (chunk) posts.push(chunk);
+    if (chunk.length) add(chunk);
     return posts.join('\n\n');
   }, sample, [number('limit','Maximum characters per post',280,10,5000,1)]),
 };

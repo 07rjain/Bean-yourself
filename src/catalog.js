@@ -23,8 +23,14 @@ export const quickActions = [
 ];
 
 const bySlug = new Map();
+const descriptions = {
+  'json-flatten': 'Flatten nested JSON into dot-path keys or JSON Pointers.',
+  'json-unflatten': 'Rebuild nested JSON from dot-path keys or JSON Pointers.',
+  'unicode-inspector': 'Inspect code points, UTF-8 bytes, UTF-16 code units and character types.',
+};
 export const byCategory = Object.fromEntries(Object.entries(reference).map(([category, items]) =>
-  [category, [...items, ...(communityCatalog[category] ?? [])]],
+  [category, [...items, ...(communityCatalog[category] ?? [])].map(item =>
+    descriptions[item.slug] ? { ...item, description: descriptions[item.slug] } : item)],
 ));
 for (const items of Object.values(byCategory)) {
   for (const item of items) bySlug.set(item.slug, item);
@@ -56,7 +62,7 @@ export function suggestions(file) {
     return ['audio-trimmer', 'audio-converter', 'audio-waveform', 'file-inspector'];
   }
   if (file.type.startsWith('video/') || /\.(mp4|webm|mov)$/.test(name)) {
-    return ['video-trimmer', 'video-to-gif', 'video-frame-extractor', 'file-inspector'];
+    return ['video-trimmer', 'video-to-gif', 'video-frames', 'file-inspector'];
   }
   if (name.endsWith('.zip')) return ['zip-browser', 'zip-tool', 'file-inspector'];
   if (/\.(txt|md|log)$/.test(name)) return ['word-counter', 'markdown-editor', 'text-cleaner'];

@@ -846,7 +846,8 @@ const effectFields = {
   Duotone: [color('shadows', 'Shadows', '#190f3a'), color('highlights', 'Highlights', '#ffe18c')],
   Posterize: [number('levels', 'Levels', 4, 2, 32)], Threshold: [amount()],
   Emboss: [amount()], Edges: [amount()], Sketch: [amount()], Tint: [color('tint', 'Tint', '#b470ff'), amount()],
-  Vignette: [amount()], Grain: [amount()], Sharpen: [amount()], Gamma: [number('gamma', 'Gamma', 1.4, .1, 4, .1)], Solarize: [amount()],
+  Vignette: [amount()], Grain: [amount()], Sharpen: [amount()], Gamma: [number('gamma', 'Gamma', 1.4, .1, 4, .1)],
+  Solarize: [number('amount', 'Inversion threshold (%)', 50, 0, 100)],
 };
 
 for (const [slug, effect] of Object.entries({
@@ -2108,6 +2109,10 @@ async function withVideo(file, process) {
   const video = document.createElement('video');
   video.preload = 'auto';
   video.playsInline = true;
+  let firstFrameCallback, frameTimeout;
+  const firstFrame = video.requestVideoFrameCallback && new Promise(resolve => {
+    firstFrameCallback = video.requestVideoFrameCallback(resolve);
+  });
   try {
     await new Promise((resolve, reject) => {
       video.addEventListener('loadeddata', resolve, { once: true });
@@ -2115,8 +2120,15 @@ async function withVideo(file, process) {
       video.src = url;
     });
     if (!video.videoWidth || !Number.isFinite(video.duration)) throw new Error('This file has no video frames or finite duration.');
+    if (firstFrame) {
+      // Some browsers decode the data before submitting the first frame for drawing.
+      await Promise.race([firstFrame, new Promise(resolve => { frameTimeout = setTimeout(resolve, 350); })]);
+      clearTimeout(frameTimeout);
+    }
     return await process(video);
   } finally {
+    if (firstFrameCallback != null) video.cancelVideoFrameCallback(firstFrameCallback);
+    clearTimeout(frameTimeout);
     video.pause();
     video.removeAttribute('src');
     video.load();
@@ -2837,8 +2849,8 @@ async function svgReport(values, optimize = false) {
   return [{ name: optimize ? 'optimized.svg' : 'safe-preview.svg', blob, preview: true, text: optimize ? markup : text }];
 }
 
-visual['svg-tools'] = { fields: svgFields, run: svgReport };
-visual['svg-inspector'] = { fields: svgFields, run: svgReport };
+visual['svg-tools'] = { fields: svgFields, run: values => svgReport(values) };
+visual['svg-inspector'] = visual['svg-tools'];
 visual['svg-optimizer'] = { fields: svgFields, run: values => svgReport(values, true) };
 visual['svg-to-png'] = {
   fields: [...svgFields, number('width', 'Width (0 = SVG size)', 0, 0, 8192), number('height', 'Height (0 = SVG size)', 0, 0, 8192)],

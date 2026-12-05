@@ -35,6 +35,19 @@ const decodeUnits=(value,radix,max)=>parseUnits(value,radix,max).map(code=>Strin
 const decodeByteUnits=(value,radix)=>fromUtf(Uint8Array.from(parseUnits(value,radix,255)));
 const modes=[pick('mode','Direction',['Encode','Decode'])];
 const basex=Object.fromEntries(Object.entries(baseTransforms).map(([slug,operation])=>[slug,transform(operation,slug==='hex-decoder'?'42 65 61 6e 20 59 6f 75 72 73 65 6c 66':'Bean Yourself 🌐',slug.startsWith('hex-')?[]:modes)]));
+const characterTypes = [
+  ['Letter', /\p{L}/u], ['Mark', /\p{M}/u], ['Number', /\p{N}/u], ['Punctuation', /\p{P}/u],
+  ['Symbol', /\p{S}/u], ['Separator', /\p{Z}/u], ['Control', /\p{Cc}/u], ['Format', /\p{Cf}/u],
+  ['Surrogate', /\p{Cs}/u], ['Private use', /\p{Co}/u],
+];
+const hexCode = value => value.toString(16).toUpperCase().padStart(4, '0');
+function inspectUnicode(value) {
+  return Array.from(value, char => {
+    const units = char.split('').map(unit => hexCode(unit.charCodeAt(0))).join(' ');
+    const type = characterTypes.find(([, pattern]) => pattern.test(char))?.[0] ?? 'Unassigned';
+    return `${JSON.stringify(char)} · U+${hexCode(char.codePointAt(0))} · UTF-8 ${hex(utf(char))} · UTF-16 ${units} · ${type}`;
+  }).join('\n');
+}
 const morse={A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',0:'-----',1:'.----',2:'..---',3:'...--',4:'....-',5:'.....',6:'-....',7:'--...',8:'---..',9:'----.', '.':'.-.-.-', ',':'--..--', '?':'..--..'};
 const morseBack=Object.fromEntries(Object.entries(morse).map(([key,value])=>[value,key]));
 function base32(input, mode) {
@@ -468,7 +481,7 @@ export const developer = {
   'base32-encoder': transform((input,{mode})=>base32(input,mode),'Bean Yourself',modes),
   'rot13': transform(value=>value.replace(/[a-z]/gi,c=>String.fromCharCode(c.charCodeAt(0)+(c.toLowerCase()<'n'?13:-13))),'Bean Yourself'),
   'morse-code': transform((input,{mode})=>mode==='Encode'?[...input.toUpperCase()].map(key=>key===' '?'/':morse[key]??'?').join(' '):input.trim().split(/\s+/).map(key=>key==='/'?' ':morseBack[key]??'?').join(''),'BEAN YOURSELF',modes),
-  'unicode-inspector': transform(value=>[...value].map(char=>`${JSON.stringify(char)} · U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')} · UTF-8 ${hex(utf(char))}`).join('\n'),'Aé 🌐'),
+  'unicode-inspector': transform(inspectUnicode, 'Aé 🌐'),
   'url-encoder': transform((value,{mode})=>mode==='Full URL'?encodeURI(value):encodeURIComponent(value),urlExample,[pick('mode','Encode',['Component','Full URL'])]),
   'url-decoder': transform((value,{mode})=>mode==='Full URL'?decodeURI(value):decodeURIComponent(value.replaceAll('+',' ')),'Bean%20Yourself',[pick('mode','Decode',['Component','Full URL'])]),
   'url-cleaner': transform((value,{all})=>cleanUrl(value,all),urlExample,[flag('all','Remove all query parameters')]),

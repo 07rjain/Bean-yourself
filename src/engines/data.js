@@ -233,28 +233,75 @@ const csvStats = rows => {
       ...(numeric.length && numeric.length === present.length ? { min: Math.min(...numeric), max: Math.max(...numeric), mean: numeric.reduce((a,b) => a+b, 0) / numeric.length } : {}) };
   }) };
 };
-const escape = key => key.replaceAll('~', '~0').replaceAll('/', '~1');
-function flatten(value, prefix = '', result = Object.create(null)) {
-  if (!value || typeof value !== 'object' || !Object.keys(value).length) result[prefix] = value;
-  else for (const [key, child] of Object.entries(value)) flatten(child, prefix + '/' + escape(key), result);
+const pathFormat = pick('format', 'Path format', ['Dot paths', 'JSON Pointers']);
+const inputPathFormat = pick('format', 'Path format', ['Auto', ...pathFormat.options]);
+const identifier = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u;
+function appendPath(prefix, key, array, pointers) {
+  if (pointers) return prefix + '/' + key.replaceAll('~', '~0').replaceAll('/', '~1');
+  if (array) return prefix + '[' + key + ']';
+  if (identifier.test(key)) return (prefix ? prefix + '.' : '') + key;
+  return prefix + '[' + JSON.stringify(key) + ']';
+}
+function flatten(value, pointers, prefix = '', result = Object.create(null)) {
+  const entries = value && typeof value === 'object' ? Object.entries(value) : [];
+  if (!entries.length) result[prefix] = value;
+  for (const [key, child] of entries) {
+    flatten(child, pointers, appendPath(prefix, key, Array.isArray(value), pointers), result);
+  }
   return result;
 }
-function unflatten(entries) {
-  if (!entries || typeof entries !== 'object' || Array.isArray(entries)) throw new Error('Enter an object of JSON Pointer keys.');
-  if (Object.hasOwn(entries, '')) return entries[''];
-  const root = Object.create(null);
-  for (const [pointer, value] of Object.entries(entries)) {
-    if (!pointer.startsWith('/')) throw new Error('Keys must be JSON Pointers beginning with /.');
-    const keys = pointer.slice(1).split('/').map(key => key.replaceAll('~1','/').replaceAll('~0','~'));
-    let current = root;
-    for (const key of keys.slice(0, -1)) {
-      if (!Object.hasOwn(current, key)) current[key] = Object.create(null);
-      if (!current[key] || typeof current[key] !== 'object') throw new Error('Conflicting paths.');
-      current = current[key];
-    }
-    current[keys.at(-1)] = value;
+function pathKeys(path, pointers) {
+  if (pointers) {
+    if (!path.startsWith('/') || /~(?![01])/.test(path)) throw new Error('Enter valid JSON Pointer keys beginning with /.');
+    return path.slice(1).split('/').map(key => key.replaceAll('~1', '/').replaceAll('~0', '~'));
   }
-  return root;
+  const token = /(?:^|\.)([\p{ID_Start}$_][\p{ID_Continue}$]*)|\[("(?:[^"\\]|\\.)*"|0|[1-9]\d*)\]/guy;
+  const keys = [];
+  let end = 0;
+  for (const match of path.matchAll(token)) {
+    const key = match[1] ?? JSON.parse(match[2]);
+    if (typeof key === 'number' && key >= 0xffffffff) throw new Error('Array index is too large.');
+    keys.push(key);
+    end = match.index + match[0].length;
+  }
+  if (end !== path.length) throw new Error('Invalid dot path: ' + path + '. Use a.b, items[0], or ["key.with.dots"].');
+  return keys;
+}
+function unflatten(entries, format) {
+  if (!entries || typeof entries !== 'object' || Array.isArray(entries)) throw new Error('Enter an object keyed by paths.');
+  const pairs = Object.entries(entries);
+  if (Object.hasOwn(entries, '')) {
+    if (pairs.length !== 1) throw new Error('The root value conflicts with other paths.');
+    return entries[''];
+  }
+  const pointers = format === 'JSON Pointers' || (format === 'Auto' && pairs.every(([path]) => path.startsWith('/')));
+  const branches = new WeakSet();
+  const arrays = [];
+  function branch(key) {
+    const value = typeof key === 'number' ? [] : Object.create(null);
+    branches.add(value);
+    if (Array.isArray(value)) arrays.push(value);
+    return value;
+  }
+  let root;
+  for (const [path, value] of pairs) {
+    const keys = pathKeys(path, pointers);
+    root ??= branch(keys[0]);
+    let node = root;
+    for (const [index, key] of keys.entries()) {
+      if (Array.isArray(node) !== (typeof key === 'number')) throw new Error('Conflicting path types.');
+      if (index === keys.length - 1) {
+        if (Object.hasOwn(node, key)) throw new Error('Conflicting paths.');
+        node[key] = value;
+      } else {
+        if (!Object.hasOwn(node, key)) node[key] = branch(keys[index + 1]);
+        if (!branches.has(node[key])) throw new Error('Conflicting paths.');
+        node = node[key];
+      }
+    }
+  }
+  if (arrays.some(array => Object.keys(array).length !== array.length)) throw new Error('Array paths must include every index starting at zero.');
+  return root ?? Object.create(null);
 }
 function tsType(value) {
   if (Array.isArray(value)) return value.length ? `(${[...new Set(value.map(tsType))].join(' | ')})[]` : 'unknown[]';
@@ -490,8 +537,8 @@ export const data = {
   'json-schema': json(value => exportJson({ $schema: 'https://json-schema.org/draft/2020-12/schema', ...inferSchema(value) })),
   'json-minifier': json(value => output('minified.json', JSON.stringify(value), 'application/json')),
   'json-sort-keys': json(value => exportJson(sortJson(value))),
-  'json-flatten': json(value => exportJson(flatten(value))),
-  'json-unflatten': json(value => exportJson(unflatten(value)), [], '{"/project/name":"Bean Yourself","/project/local":true}'),
+  'json-flatten': json((value, { format }) => exportJson(flatten(value, format === 'JSON Pointers')), [pathFormat]),
+  'json-unflatten': json((value, { format }) => exportJson(unflatten(value, format)), [inputPathFormat], '{"project.name":"Bean Yourself","project.local":true}'),
   'json-escape': transform(input => JSON.stringify(input), 'Say "hello".'),
   'json-unescape': json(value => { if (typeof value !== 'string') throw new Error('Enter a quoted JSON string.'); return value; }, [], '"Say \\"hello\\"."'),
   'json-path': json(async (value, { path }) => {
