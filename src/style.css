@@ -346,16 +346,16 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; fo
     pointer-events: none;
     fill: none;
     stroke-width: 2.5px;
-    filter: drop-shadow(0 0 3px #32df9c);
+    filter: drop-shadow(0 0 3px #b5c3d6);
     animation: ai-prompt-ray 4.5s linear infinite;
   }
   .ai-prompt-ray rect {
     width: calc(100% - 2px);
     height: calc(100% - 2px);
   }
-  .ai-prompt-ray .ray-tail { stroke: #2eb882; stroke-dasharray: 14 86; }
-  .ai-prompt-ray .ray-core { stroke: #62f5b2; stroke-dasharray: 0 5 9 86; }
-  .ai-prompt-ray .ray-tip { stroke: #ecfff6; stroke-dasharray: 0 11 3 86; }
+  .ai-prompt-ray .ray-tail { stroke: #788699; stroke-dasharray: 14 86; }
+  .ai-prompt-ray .ray-core { stroke: #dae3ef; stroke-dasharray: 0 5 9 86; }
+  .ai-prompt-ray .ray-tip { stroke: #fff; stroke-dasharray: 0 11 3 86; }
 }
 
 .agent-prompt-text { margin-top: 10px; min-height: 88px; max-height: 48dvh; }
