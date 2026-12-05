@@ -523,10 +523,35 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
       {error && <p className="error" role="alert">{error}</p>}
       {busy && <p className="muted">Processing on this device…</p>}
       {!busy && result === null && !error && <Empty icon={PackageOpen} title="Results appear here" copy="Enter your input and run the tool."/>}
-      {result !== null && (Array.isArray(result) ? result.map((file, index) => <ResultFile key={file.name + index} file={file} deferredPreview={deferredPreview} notify={notify}/>) :
-        <ResultText value={typeof result === 'string' ? result : JSON.stringify(result, null, 2)} notify={notify}/>)}
+      {result !== null && (Array.isArray(result)
+        ? tool.slug === 'image-viewer' && result.length > 0
+          ? <ImageViewerResults files={result} notify={notify}/>
+          : result.map((file, index) => <ResultFile key={file.name + index} file={file} deferredPreview={deferredPreview} notify={notify}/>)
+        : <ResultText value={typeof result === 'string' ? result : JSON.stringify(result, null, 2)} notify={notify}/>)}
     </section>
   </div>;
+}
+
+function ImageViewerResults({ files, notify }) {
+  const [position, setPosition] = useState(0);
+  useEffect(() => setPosition(0), [files]);
+  const index = Math.min(position, files.length - 1);
+  function move(delta) {
+    setPosition(value => Math.min(files.length - 1, Math.max(0, value + delta)));
+  }
+  return <section className="image-viewer-results" aria-label="Image preview" onKeyDown={event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (files.length < 2) return;
+    event.preventDefault();
+    move(event.key === 'ArrowLeft' ? -1 : 1);
+  }}>
+    {files.length > 1 && <div className="image-viewer-navigation">
+      <button className="icon boxed" type="button" aria-label="Previous image" disabled={index === 0} onClick={() => move(-1)}><ArrowLeft size={16}/></button>
+      <span>{index + 1} / {files.length}</span>
+      <button className="icon boxed" type="button" aria-label="Next image" disabled={index === files.length - 1} onClick={() => move(1)}><ArrowRight size={16}/></button>
+    </div>}
+    <ResultFile file={files[index]} notify={notify} scrollPreview/>
+  </section>;
 }
 
 function Field({ field, value, change }) {
@@ -565,9 +590,10 @@ export async function copyText(value, notify) {
   try { await navigator.clipboard.writeText(value); notify?.('Copied to clipboard.'); }
   catch { notify?.('Clipboard access is unavailable. Select the result to copy it.'); }
 }
-function ResultFile({ file, deferredPreview, notify }) {
+function ResultFile({ file, deferredPreview, notify, scrollPreview = false }) {
   const [url, setUrl] = useState('');
   const [readyPreview, setReadyPreview] = useState(null);
+  const imageViewport = useRef(null);
   const type = file.blob?.type || '';
   const srcdoc = file.html == null ? '' : '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: blob:; script-src ' +
     (file.scripts ? "\'unsafe-inline\'" : "\'none\'") + '; base-uri \'none\'; form-action \'none\'">' +
@@ -579,6 +605,7 @@ function ResultFile({ file, deferredPreview, notify }) {
     return () => clearTimeout(timer);
   }, [srcdoc, deferredPreview, file]);
   useEffect(() => {
+    imageViewport.current?.scrollTo(0, 0);
     setUrl('');
     if (!file.blob || !(type.startsWith('image/') || type.startsWith('video/') || type.startsWith('audio/') || type === 'application/pdf')) return;
     const url = URL.createObjectURL(file.blob);
@@ -586,9 +613,11 @@ function ResultFile({ file, deferredPreview, notify }) {
     return () => URL.revokeObjectURL(url);
   }, [file.blob, type]);
   const preview = typeof file.preview === 'string' && /^(data:image\/|blob:)/.test(file.preview) ? file.preview : '';
+  const image = (preview || (url && file.preview !== false && type.startsWith('image/'))) &&
+    <img className="output-preview" src={preview || url} alt={file.name || 'Result preview'}/>;
   return <div className="output">
     {srcdoc && (!deferredPreview || readyPreview === file) && <iframe className="safe-preview" title={file.name || 'Preview'} sandbox={file.scripts ? 'allow-scripts' : ''} srcDoc={srcdoc}/>}
-    {(preview || (url && file.preview !== false && type.startsWith('image/'))) && <img className="output-preview" src={preview || url} alt={file.name || 'Result preview'}/>}
+    {image && (scrollPreview ? <div className="image-viewer-viewport" tabIndex={0} aria-label="Scrollable image" ref={imageViewport}>{image}</div> : image)}
     {url && type.startsWith('audio/') && <audio src={url} controls/>}
     {url && type.startsWith('video/') && <video src={url} controls/>}
     {url && type === 'application/pdf' && <object data={url} type={type} className="pdf-preview" aria-label={file.name}/>}
