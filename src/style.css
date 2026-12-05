@@ -326,30 +326,36 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; fo
 .hero-ai-action > span { color: var(--muted); font-size: .79rem; }
 .ai-header-action { flex: 0 0 auto; white-space: nowrap; }
 
-@property --ai-beam-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
+@keyframes ai-prompt-ray {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -100; }
 }
-@keyframes ai-prompt-beam {
-  to { --ai-beam-angle: 1turn; }
-}
+.ai-prompt-ray { display: none; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  @supports (mask-composite: exclude) {
-    .ai-prompt-button { position: relative; }
-    .ai-prompt-button::after {
-      content: '';
-      position: absolute;
-      inset: -2px;
-      border-radius: inherit;
-      padding: 2px;
-      pointer-events: none;
-      background: conic-gradient(from var(--ai-beam-angle, 0deg), transparent, color-mix(in srgb, var(--green) 65%, transparent) 28deg, transparent 40deg);
-      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      mask-composite: exclude;
-      animation: ai-prompt-beam 6s linear infinite;
-    }
+  .ai-prompt-button {
+    position: relative;
+    border-color: color-mix(in srgb, var(--ink) 54%, var(--surface));
   }
+  .ai-prompt-ray {
+    display: block;
+    position: absolute;
+    inset: -2px;
+    width: calc(100% + 4px);
+    height: calc(100% + 4px);
+    overflow: visible;
+    pointer-events: none;
+    fill: none;
+    stroke-width: 2.5px;
+    filter: drop-shadow(0 0 3px #32df9c);
+    animation: ai-prompt-ray 4.5s linear infinite;
+  }
+  .ai-prompt-ray rect {
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+  }
+  .ai-prompt-ray .ray-tail { stroke: #2eb882; stroke-dasharray: 14 86; }
+  .ai-prompt-ray .ray-core { stroke: #62f5b2; stroke-dasharray: 0 5 9 86; }
+  .ai-prompt-ray .ray-tip { stroke: #ecfff6; stroke-dasharray: 0 11 3 86; }
 }
 
 .agent-prompt-text { margin-top: 10px; min-height: 88px; max-height: 48dvh; }

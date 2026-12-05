@@ -53,6 +53,16 @@ function CategoryIcon({ name, className = '' }) {
 function Hotkey({ code }) {
   return <span className="hotkey"><kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}</kbd><kbd>{code}</kbd></span>;
 }
+function CopyPromptButton({ onClick, header = false }) {
+  return <button type="button" className={'btn ai-prompt-button' + (header ? ' ai-header-action' : '')} aria-label="Copy AI prompt" title="Copy AI prompt" onClick={onClick}>
+    <Copy size={15}/><span>Copy AI prompt</span>
+    <svg className="ai-prompt-ray" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" rx="4" pathLength="100" className="ray-tail" />
+      <rect x="1" y="1" rx="4" pathLength="100" className="ray-core" />
+      <rect x="1" y="1" rx="4" pathLength="100" className="ray-tip" />
+    </svg>
+  </button>;
+}
 function Link({ to, nav, children, ...props }) {
   return <a href={base + to} {...props} onClick={event => {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -251,9 +261,7 @@ function App() {
           </div>}
         </>}
         <div className="bar-actions">
-          {tool && <button className="btn ai-prompt-button ai-header-action" aria-label="Copy AI prompt" title="Copy AI prompt" onClick={copyAgentPrompt}>
-            <Copy size={15}/><span>Copy AI prompt</span>
-          </button>}
+          {tool && <CopyPromptButton header onClick={copyAgentPrompt}/>}
           <span className="local badge"><i /> Local</span>
           <button className="icon boxed" aria-label="Toggle light or dark theme" onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}>{document.documentElement.dataset.theme === 'light' ? <Moon size={16}/> : <Sun size={16}/>}</button>
           <Link nav={nav} to="/settings/" className="icon boxed settings-icon" aria-label="Settings"><Settings size={16}/></Link>
@@ -298,7 +306,7 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, copyAgentP
         </div>
         <p className="intro"><strong>{APP_TAGLINE}</strong><br/>Edit images and PDFs, format data, and work with local files.</p>
         <div className="hero-ai-action">
-          <button className="btn ai-prompt-button" onClick={copyAgentPrompt}><Copy size={15}/> Copy AI prompt</button>
+          <CopyPromptButton onClick={copyAgentPrompt}/>
           <span>Paste into Codex, Claude Code, OpenCode, or Antigravity.</span>
         </div>
         <section className="drop-card" aria-labelledby="drop-title">
