@@ -116,6 +116,12 @@ kbd { border: 1px solid currentColor; border-radius: 3px; padding: 1px 3px; font
 .featured > h2 { font-size: 1.25rem; margin-bottom: 12px; }
 footer a:hover { text-decoration: underline; }
 .featured-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.sponsor-section { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-top: 14px; padding: 11px 14px; border: 1px dashed var(--rule); border-radius: 6px; background: var(--surface); }
+.sponsor-section h2 { font-size: 1rem; }
+.sponsor-section p { margin: 0; color: var(--muted); font-size: .79rem; }
+.coffee-support-link { flex: 0 0 auto; white-space: nowrap; }
+.coffee-support-link svg { color: #966300; }
+:root:not([data-theme='light']) .coffee-support-link svg { color: var(--yellow); }
 .tool-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .tool-card { position: relative; border: 2px solid var(--ink); border-radius: 6px; box-shadow: 2px 2px 0 var(--ink); min-width: 0; background: var(--surface); }
 .tool-card:hover { background: color-mix(in srgb, var(--ink) 8%, var(--surface)); }
@@ -363,7 +369,14 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; fo
 }
 
 .agent-prompt-text { margin-top: 10px; min-height: 88px; max-height: 48dvh; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+  .hero-ai-action, .ai-header-action { display: none; }
+}
+@media (max-width: 1120px) {
+  .coffee-support-link { width: 36px; padding-inline: 5px; }
+  .coffee-support-link span { display: none; }
+}
+@media (min-width: 701px) and (max-width: 920px) {
   .ai-header-action { width: 36px; padding-inline: 5px; }
   .ai-header-action span { display: none; }
 }

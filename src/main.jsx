@@ -5,7 +5,7 @@ import {
   Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, BriefcaseBusiness, Calculator, ChevronRight,
   Clipboard, Clock3, Code2, Database, File, FileText, House, Image, Menu, Moon, Palette, Plus,
   Search, Settings, Shield, Star, Sun, Tv, Type, X, MessageCircle, PanelLeftClose, FolderOpen,
-  CodeXml, Copy, PackageOpen, Layers3,
+  CodeXml, Coffee, Copy, PackageOpen, Layers3,
 } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource/ibm-plex-mono/400.css';
@@ -62,6 +62,62 @@ function CopyPromptButton({ onClick, header = false }) {
       <rect x="1" y="1" rx="4" pathLength="100" className="ray-tip" />
     </svg>
   </button>;
+}
+const coffeeTimeKey = 'coffee-visible-time';
+const coffeeTimeLimit = 60_000;
+function readCoffeeTime() {
+  const saved = readStored(coffeeTimeKey, 0);
+  return Number.isFinite(saved) ? Math.min(coffeeTimeLimit, Math.max(0, saved)) : 0;
+}
+function CoffeeSupportLink() {
+  const [visible, setVisible] = useState(() => readCoffeeTime() >= coffeeTimeLimit);
+  useEffect(() => {
+    if (visible) return;
+    const key = storageKey(coffeeTimeKey);
+    let total = readCoffeeTime();
+    let startedAt;
+    let timer;
+
+    function updateTimer(keepCounting) {
+      clearTimeout(timer);
+      const now = performance.now();
+      const elapsed = startedAt === undefined ? 0 : now - startedAt;
+      startedAt = undefined;
+      total = Math.min(coffeeTimeLimit, Math.max(total, readCoffeeTime()) + elapsed);
+      if (elapsed > 0) {
+        try { localStorage.setItem(key, JSON.stringify(total)); } catch { /* Storage is optional. */ }
+      }
+      if (total >= coffeeTimeLimit) {
+        setVisible(true);
+      } else if (keepCounting) {
+        startedAt = now;
+        timer = setTimeout(syncTimer, Math.min(5_000, coffeeTimeLimit - total));
+      }
+    }
+
+    const syncTimer = () => updateTimer(!document.hidden);
+    const pauseTimer = () => updateTimer(false);
+    function onStorage(event) {
+      if (event.key === key && readCoffeeTime() >= coffeeTimeLimit) syncTimer();
+    }
+
+    document.addEventListener('visibilitychange', syncTimer);
+    window.addEventListener('pagehide', pauseTimer);
+    window.addEventListener('pageshow', syncTimer);
+    window.addEventListener('storage', onStorage);
+    syncTimer();
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', syncTimer);
+      window.removeEventListener('pagehide', pauseTimer);
+      window.removeEventListener('pageshow', syncTimer);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [visible]);
+
+  return visible && <a className="btn coffee-support-link" href="https://buymeacoffee.com/rishabhbothra" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee" title="Buy me a coffee">
+    <Coffee size={16} aria-hidden="true"/><span>Buy me a coffee</span>
+  </a>;
 }
 function Link({ to, nav, children, ...props }) {
   return <a href={base + to} {...props} onClick={event => {
@@ -261,6 +317,7 @@ function App() {
         </>}
         <div className="bar-actions">
           {tool && <CopyPromptButton header onClick={copyAgentPrompt}/>}
+          <CoffeeSupportLink/>
           <span className="local badge"><i /> Local</span>
           <button className="icon boxed" aria-label="Toggle light or dark theme" onClick={() => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')}>{document.documentElement.dataset.theme === 'light' ? <Moon size={16}/> : <Sun size={16}/>}</button>
           <Link nav={nav} to="/settings/" className="icon boxed settings-icon" aria-label="Settings"><Settings size={16}/></Link>
@@ -273,7 +330,7 @@ function App() {
           : path === '/favorites/' ? <div className="shell"><h1>Favorites</h1>{favorites.length ? <div className="tool-grid">{favorites.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} {...cardProps}/>)}</div> : <Empty icon={Star} title="Pin your favorite tools" copy="Use a tool’s star button to save it here."/>}</div>
           : path === '/recent/' ? <div className="shell"><div className="section-title"><h1>Recent files</h1>{history.length > 0 && <button className="btn" onClick={() => setHistory([])}>Clear history</button>}</div><Recents history={history} /></div>
           : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section></div>
-          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>The public site uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure page views. The app removes query strings and fragments from reported page URLs. Tool inputs and outputs are never sent to analytics.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p></div>
+          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>The public site uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure page views. The app removes query strings and fragments from reported page URLs. Tool inputs and outputs are never sent to analytics.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p><p>The browser saves up to one minute of visible use to remember when to show the support link.</p></div>
           : path === '/about/' ? <div className="shell narrow prose"><h1>{APP_NAME}</h1><p>An independent, MIT-licensed toolbox with {enabled} browser-local tools.</p><p><a href={SOURCE_URL} rel="noreferrer">Source and issue tracker</a></p>{import.meta.env.PROD && <p><a href={base + '/llms.txt'}>Guide for AI agents</a></p>}</div>
           : <div className="shell"><h1>Page not found</h1><Link className="btn" nav={nav} to="/"><ArrowLeft size={16}/> Return home</Link></div>}
       </main>
@@ -320,10 +377,15 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, copyAgentP
           <div><small>Uploads</small><strong>0</strong></div>
         </div>
       </section>
-      <section className="featured">
-        <h2>Featured tools</h2>
-        <div className="featured-grid">{preferred.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} compact {...props}/>)}</div>
-      </section>
+      <div>
+        <section className="featured">
+          <h2>Featured tools</h2>
+          <div className="featured-grid">{preferred.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} compact {...props}/>)}</div>
+        </section>
+        <section className="sponsor-section" aria-labelledby="sponsors-title">
+          <h2 id="sponsors-title">Sponsors</h2><p>Coming soon</p>
+        </section>
+      </div>
     </div>
     <section className="home-section">
       <h2>Quick actions</h2><div className="quick-grid">{quickActions.map(slug => <Link key={slug} nav={nav} to={toolUrl(slug)} className="btn"><CategoryIcon name={toolsBySlug[slug]?.category}/>{toolsBySlug[slug]?.name}</Link>)}</div>
