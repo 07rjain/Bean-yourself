@@ -251,7 +251,7 @@ function App() {
           </div>}
         </>}
         <div className="bar-actions">
-          {tool && <button className="btn ai-header-action" aria-label="Copy AI prompt" title="Copy AI prompt" onClick={copyAgentPrompt}>
+          {tool && <button className="btn ai-prompt-button ai-header-action" aria-label="Copy AI prompt" title="Copy AI prompt" onClick={copyAgentPrompt}>
             <Copy size={15}/><span>Copy AI prompt</span>
           </button>}
           <span className="local badge"><i /> Local</span>
@@ -298,7 +298,7 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, copyAgentP
         </div>
         <p className="intro"><strong>{APP_TAGLINE}</strong><br/>Edit images and PDFs, format data, and work with local files.</p>
         <div className="hero-ai-action">
-          <button className="btn" onClick={copyAgentPrompt}><Copy size={15}/> Copy AI prompt</button>
+          <button className="btn ai-prompt-button" onClick={copyAgentPrompt}><Copy size={15}/> Copy AI prompt</button>
           <span>Paste into Codex, Claude Code, OpenCode, or Antigravity.</span>
         </div>
         <section className="drop-card" aria-labelledby="drop-title">

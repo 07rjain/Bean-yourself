@@ -325,6 +325,33 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; fo
 .hero-ai-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
 .hero-ai-action > span { color: var(--muted); font-size: .79rem; }
 .ai-header-action { flex: 0 0 auto; white-space: nowrap; }
+
+@property --ai-beam-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes ai-prompt-beam {
+  to { --ai-beam-angle: 1turn; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (mask-composite: exclude) {
+    .ai-prompt-button { position: relative; }
+    .ai-prompt-button::after {
+      content: '';
+      position: absolute;
+      inset: -2px;
+      border-radius: inherit;
+      padding: 2px;
+      pointer-events: none;
+      background: conic-gradient(from var(--ai-beam-angle, 0deg), transparent, color-mix(in srgb, var(--green) 65%, transparent) 28deg, transparent 40deg);
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      animation: ai-prompt-beam 6s linear infinite;
+    }
+  }
+}
+
 .agent-prompt-text { margin-top: 10px; min-height: 88px; max-height: 48dvh; }
 @media (max-width: 700px) {
   .ai-header-action { width: 36px; padding-inline: 5px; }
