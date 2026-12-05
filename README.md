@@ -1,6 +1,9 @@
 # Bean Yourself
 
-<img src="public/mark.svg" alt="The mint-green Bean Yourself mascot waving" width="128" height="128">
+<picture>
+  <source media="(prefers-reduced-motion: no-preference)" srcset="public/mascot-animated.png">
+  <img src="public/mascot.png" alt="The mint-green Bean Yourself mascot waving" width="128" height="128">
+</picture>
 
 Open-source tools that run in your browser. It includes a 546-route reference catalog and additional tools based on the [browser tool catalog audit](qa/competitor-audit.md).
 

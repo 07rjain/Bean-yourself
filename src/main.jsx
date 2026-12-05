@@ -358,7 +358,10 @@ function Dashboard({ nav, enabled, history, favorites, picker, paste, copyAgentP
       <section>
         <div className="hero-brand">
           <h1>{APP_NAME}</h1>
-          <img className="hero-mascot" src={base + '/mark.svg'} alt="" width="128" height="128"/>
+          <picture className="hero-mascot">
+            <source media="(prefers-reduced-motion: no-preference)" srcSet={base + '/mascot-animated.png'}/>
+            <img src={base + '/mascot.png'} alt="" width="128" height="128"/>
+          </picture>
         </div>
         <p className="intro"><strong>{APP_TAGLINE}</strong><br/>Edit images and PDFs, format data, and work with local files.</p>
         <div className="hero-ai-action">

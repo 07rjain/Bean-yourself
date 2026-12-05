@@ -94,7 +94,8 @@ kbd { border: 1px solid currentColor; border-radius: 3px; padding: 1px 3px; font
 .hero-grid { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); align-items: start; gap: clamp(24px, 3.15vw, 44px); }
 .hero-brand { display: flex; align-items: center; gap: clamp(10px, 2.4vw, 30px); }
 .dashboard h1 { font-size: clamp(2.7rem, 5.6vw, 5.25rem); max-width: 8ch; line-height: .91; letter-spacing: -.055em; font-weight: 900; }
-.hero-mascot { width: clamp(62px, 8.6vw, 124px); height: auto; flex: 0 0 auto; transform: rotate(7deg); }
+.hero-mascot { width: clamp(62px, 8.6vw, 124px); flex: 0 0 auto; }
+.hero-mascot img { width: 100%; height: auto; }
 .intro { font-size: clamp(.95rem, 1.38vw, 1.12rem); color: var(--muted); max-width: 54ch; margin-top: 16px; }
 .intro strong { display: inline-block; color: var(--ink); margin-bottom: 3px; }
 .drop-card { margin: 26px 4px 0 0; padding: 20px; border: 3px solid var(--bean-ink); border-radius: 10px; background: var(--bean-mint); color: var(--bean-ink); box-shadow: 5px 5px 0 var(--ink); }
