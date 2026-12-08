@@ -16,7 +16,7 @@ import { bytes } from './engines/common.js';
 import { loadEngine } from './engine-registry.js';
 import { APP_NAME, APP_SLUG, APP_TAGLINE, SITE_URL, SOURCE_URL } from './brand.js';
 import { buildAgentPrompt } from './agent-prompt.js';
-import { engineRegistration, engineResult, textResult, useCatalogWebMcp, useWebMcpReview, useWebMcpTool, WebMcpReview } from './webmcp.js';
+import { engineRegistration, engineResult, textResult, useCatalogWebMcp, useWebMcpTool, WebMcpReview } from './webmcp.js';
 
 const icons = { images: Image, pdf: FileText, data: Database, developer: Code2, text: Type, design: Palette, files: Archive, utilities: Calculator, business: BriefcaseBusiness, social: MessageCircle, security: Shield, media: Tv };
 const labels = { '/': 'Dashboard', '/recent/': 'Recent files', '/favorites/': 'Favorites', '/privacy/': 'Privacy', '/settings/': 'Settings', '/about/': 'About this project' };
@@ -509,8 +509,8 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
   const [deferredPreview, setDeferredPreview] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reviewNotice, setReviewNotice] = useState(false);
   const job = useRef(false);
-  const review = useWebMcpReview();
   const registration = useMemo(() => engineRegistration(tool, engine.fields), [tool, engine]);
   const fileField = engine.fields.find(field => field.type === 'file');
   const textField = engine.fields.find(field => field.type === 'textarea');
@@ -549,24 +549,34 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
   function run(event) {
     event.preventDefault();
     if (job.current) return;
-    if (review.isPending() && tool.slug === 'http-client' && !values.send) {
+    if (reviewNotice && tool.slug === 'http-client' && !values.send) {
       setError('Review the request and enable sending before continuing.');
       return;
     }
-    const pending = review.take();
-    void process(values, pending?.signal).then(report => pending?.resolve(report));
+    setReviewNotice(false);
+    void process(values);
   }
 
   useWebMcpTool(registration.definition, (input, signal) => {
-    if (job.current || review.isPending()) return { status: 'busy', message: 'A request is already in progress in this workspace.' };
+    if (job.current) return { status: 'busy', message: 'A request is already in progress in this workspace.' };
     const local = Object.fromEntries(registration.localFields.map(field => [field.name, values[field.name]]));
     const next = { ...defaults(engine.fields), ...input, ...local };
     if (tool.slug === 'http-client') next.send = false;
     const missingFile = registration.localFields.some(field =>
       field.type === 'file' && field.required !== false && !next[field.name]?.length);
     if (registration.alwaysReview || missingFile) {
-      return review.begin(signal, () => { setValues(next); setError(''); setResult(null); });
+      setValues(next);
+      setError('');
+      setResult(null);
+      setReviewNotice(true);
+      if (tool.slug === 'http-client') {
+        return { status: 'needs_review', message: 'Request staged in the workspace with sending disabled. Ask the user to review the inputs, enable sending, and run the tool.' };
+      }
+      return missingFile
+        ? { status: 'needs_input', message: 'Inputs staged in the workspace. Ask the user to select the required local files and run the tool.' }
+        : { status: 'needs_review', message: 'Inputs staged in the workspace. Ask the user to review the inputs, enter any credentials if needed, and run the tool.' };
     }
+    setReviewNotice(false);
     setValues(next);
     return process(next, signal);
   });
@@ -575,8 +585,8 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
 
   return <div className="workspace-grid">
     <form className="panel stack" onSubmit={run}>
-      <div className="section-title"><h2>Input</h2><button type="button" className="quiet" onClick={() => { review.finish({ status: 'cancelled' }); setValues(defaults(engine.fields)); setResult(null); setError(''); }}>Reset</button></div>
-      {review.pending && <WebMcpReview onCancel={() => review.finish({ status: 'cancelled' })}><p>Review the inputs, select any required files, then use the run button below.</p></WebMcpReview>}
+      <div className="section-title"><h2>Input</h2><button type="button" className="quiet" onClick={() => { setReviewNotice(false); setValues(defaults(engine.fields)); setResult(null); setError(''); }}>Reset</button></div>
+      {reviewNotice && <WebMcpReview onCancel={() => setReviewNotice(false)}><p>Review the inputs, select any required files, then use the run button below.</p></WebMcpReview>}
       {engine.fields.map(field => <Field key={field.name} field={field} value={values[field.name]}
         change={value => { setValues(current => ({ ...current, [field.name]: value })); if (field.type === 'file' && value.length) remember(value); }}/>
       )}
