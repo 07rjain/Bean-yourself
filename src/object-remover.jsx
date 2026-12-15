@@ -1,52 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { choiceInput, numberInput, useWorkspaceWebMcp } from './webmcp.js';
-
-// Propagate from the unpainted boundary into the mask, one ring at a time.
-export function fillMask(image, mask) {
-  const { width: w, height: h, data } = image;
-  const n = w * h,
-    state = new Uint8Array(n),
-    queue = new Uint32Array(n);
-  let tail = 0;
-  for (let i = 0; i < n; i++) state[i] = mask[i * 4 + 3] ? 1 : 0;
-  function neighbors(i, visit) {
-    if (i % w) visit(i - 1);
-    if ((i + 1) % w) visit(i + 1);
-    if (i >= w) visit(i - w);
-    if (i < n - w) visit(i + w);
-  }
-  function enqueue(i) {
-    if (state[i] === 1) {
-      state[i] = 2;
-      queue[tail++] = i;
-    }
-  }
-  for (let i = 0; i < n; i++)
-    if (state[i] === 1)
-      neighbors(i, (j) => {
-        if (!state[j]) enqueue(i);
-      });
-  if (!tail) throw new Error('Paint over the object and leave some surrounding pixels uncovered.');
-  let head = 0;
-  while (head < tail) {
-    const start = head,
-      end = tail;
-    for (; head < end; head++) {
-      const i = queue[head],
-        sum = [0, 0, 0, 0];
-      let count = 0;
-      neighbors(i, (j) => {
-        if (state[j]) enqueue(j);
-        else {
-          for (let c = 0; c < 4; c++) sum[c] += data[4 * j + c];
-          count++;
-        }
-      });
-      for (let c = 0; c < 4; c++) data[4 * i + c] = sum[c] / count;
-    }
-    for (let k = start; k < end; k++) state[queue[k]] = 0;
-  }
-}
+import { fillMask } from './engines/object-fill.js';
 
 export function ObjectRemover({ tool, incoming, remember }) {
   const photo = useRef(),
@@ -63,7 +17,7 @@ export function ObjectRemover({ tool, incoming, remember }) {
     canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     stroke.current = null;
     setPainted(false);
-    setMessage('Brush over a small object, then select Fill selection.');
+    setMessage('Cover the object and its shadow, then select Fill selection.');
   }
   async function load(file) {
     const id = ++version.current;
@@ -156,7 +110,7 @@ export function ObjectRemover({ tool, incoming, remember }) {
   return (
     <section className="shell tool-workspace">
       <h1>{tool.name}</h1>
-      <p className="muted">{tool.description} Works best on plain backgrounds.</p>
+      <p className="muted">{tool.description} Include the whole shadow. Works best on plain or lightly textured backgrounds.</p>
       <div className="panel stack">
         <label className="field">
           Local photo
