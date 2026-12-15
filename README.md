@@ -61,4 +61,6 @@ The HEIC decoder uses heic-to 1.6.7 and libheif. The MP3 encoder uses the breezy
 
 The person cutout tool ships Google’s unmodified Apache-2.0 MediaPipe Selfie Segmenter model and the corresponding browser runtime. [Model sources and license](src/assets/person-segmentation/NOTICE.md)
 
+The Probability Distributions tool bundles [jStat](https://github.com/jstat/jstat) for local probability calculations. [MIT license](public/licenses/jstat.txt)
+
 The Token Counter uses gpt-tokenizer and OpenAI’s tiktoken vocabulary data. [Tokenizer and Unicode notices](public/licenses/token-counter.txt)

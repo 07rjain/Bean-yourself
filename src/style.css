@@ -414,3 +414,12 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; fo
 @media (max-width: 560px) {
   .calc-pro-keypad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+.deck-print { display: none; }
+@media print {
+  body:has(.deck-print) *:not(:has(.deck-print), .deck-print, .deck-print *) { display: none !important; }
+  .deck-print { display: block; color: black; background: white; }
+  .deck-print > div { display: grid; grid-template-columns: repeat(2, 1fr); break-inside: avoid; border: 1px dashed; }
+  .deck-print > div > * { padding: 1.5rem; overflow-wrap: anywhere; }
+  .deck-print span { border-left: 1px dashed; }
+}

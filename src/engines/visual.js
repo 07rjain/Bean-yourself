@@ -592,8 +592,8 @@ export const visual = {
     fields: [
       pick('image/png,image/jpeg,image/webp,image/avif,.png,.jpg,.jpeg,.webp,.avif,.heic,.heif,.tiff,.tif', true, 'Photos in page order'),
       choice('crop', 'Crop', ['Detect page edges', 'Use full image']),
-      choice('rotation', 'Rotate output', ['None', 'Rotate right', 'Rotate left', 'Rotate 180°']),
-      choice('appearance', 'Appearance', ['Color', 'Grayscale', 'Black and white']),
+      choice('rotation', 'Rotate output (↻)', ['None', 'Rotate right', 'Rotate left', 'Rotate 180°']),
+      choice('appearance', 'Appearance', ['Color', 'Grayscale', 'Black and white', 'Whiten paper']),
       choice('format', 'Output', ['PDF', 'PNG pages']),
     ],
     async run({ files, crop, rotation, appearance, format }, { signal } = {}) {
