@@ -140,7 +140,7 @@ function App() {
   function requestTool(query = '') {
     setSearch(false);
     setMobileMenu(false);
-    setRequest(query.trim().slice(0, 100));
+    setRequest({ kind: 'tool_request', title: query.trim().slice(0, 100) });
   }
   const [pending, setPending] = useState([]);
   const [input, setInput] = useState([]);
@@ -168,7 +168,12 @@ function App() {
     return () => { active = false; };
   }, [tool]);
 
-  useCatalogWebMcp(base, path, nav);
+  useCatalogWebMcp(base, path, nav, draft => {
+    if (request || pending.length || search || promptText) return false;
+    setMobileMenu(false);
+    setRequest(draft);
+    return true;
+  }, Boolean(request));
 
   function nav(to, files = []) {
     const next = normalizeRoute(to);
@@ -339,13 +344,13 @@ function App() {
           : path === '/favorites/' ? <div className="shell"><h1>Favorites</h1>{favorites.length ? <div className="tool-grid">{favorites.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} {...cardProps}/>)}</div> : <Empty icon={Star} title="Pin your favorite tools" copy="Use a tool’s star button to save it here."/>}</div>
           : path === '/recent/' ? <div className="shell"><div className="section-title"><h1>Recent files</h1>{history.length > 0 && <button className="btn" onClick={() => setHistory([])}>Clear history</button>}</div><Recents history={history} /></div>
           : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section></div>
-          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>When you choose Continue to GitHub, your tool request is sent to GitHub in the link address. It becomes public when you submit the issue there. Keep private details out of the form.</p><p>The public site uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure page views. The app removes query strings and fragments from reported page URLs. Tool inputs and outputs are never sent to analytics.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p><p>The browser saves up to one minute of visible use to remember when to show the support link.</p></div>
+          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>When you choose Continue to GitHub, your issue draft is sent to GitHub in the link address. It becomes public when you submit the issue there. Keep private details out of the form.</p><p>The public site uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure page views. The app removes query strings and fragments from reported page URLs. Tool inputs and outputs are never sent to analytics.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p><p>The browser saves up to one minute of visible use to remember when to show the support link.</p></div>
           : path === '/about/' ? <div className="shell narrow prose"><h1>{APP_NAME}</h1><p>An independent, MIT-licensed toolbox with {enabled} browser-local tools.</p><p><a href={SOURCE_URL} rel="noreferrer">Source and issue tracker</a></p>{import.meta.env.PROD && <p><a href={base + '/llms.txt'}>Guide for AI agents</a></p>}</div>
           : <div className="shell"><h1>Page not found</h1><Link className="btn" nav={nav} to="/"><ArrowLeft size={16}/> Return home</Link></div>}
       </main>
     </div>
     {dragging && <div className="drag-shade"><PackageOpen size={52}/> Drop files to open</div>}
-    {request !== null && <ToolRequest initialName={request} close={() => setRequest(null)}/>}
+    {request !== null && <IssueDraft draft={request} close={() => setRequest(null)}/>}
     {search && <SearchDialog requestTool={requestTool} close={() => setSearch(false)} nav={nav}/>}
     {promptText && <Dialog close={() => setPromptText('')} title="Copy AI prompt">
       <p className="muted">Copy this text and paste it into your AI agent.</p>
@@ -482,24 +487,29 @@ function NoMatches({ query, requestTool }) {
   </div>;
 }
 
-function ToolRequest({ initialName, close }) {
-  const [name, setName] = useState(initialName);
-  const [task, setTask] = useState('');
-  const [reference, setReference] = useState('');
+function IssueDraft({ draft, close }) {
+  const [name, setName] = useState(draft.title);
+  const [task, setTask] = useState(draft.description ?? '');
+  const [reference, setReference] = useState(draft.reference ?? '');
+  const toolRequest = draft.kind === 'tool_request';
+  const bug = draft.kind === 'bug';
   const issues = SOURCE_URL + '/issues';
-  const body = '### What should it do?\n\n' + task.trim() +
+  const body = (toolRequest ? '### What should it do?\n\n' : '') + task.trim() +
     (reference ? '\n\n### Reference URL\n\n' + reference.trim() : '');
-  return <Dialog title="Request a tool" close={close}>
-    <p className="muted">Describe a task you’d like to do in your browser.</p>
+  const prefix = toolRequest ? '[Tool request] ' : bug ? '[Bug] ' : '';
+  return <Dialog title={toolRequest ? 'Request a tool' : bug ? 'Report a bug' : 'Draft an issue'} close={close}>
+    <p className="muted">{toolRequest ? 'Describe a task you’d like to do in your browser.' : 'Review your issue for the Bean Yourself repository.'}</p>
     <form className="tool-request stack" action={issues + '/new'} method="get" target="_blank" rel="noopener noreferrer">
-      <input type="hidden" name="template" value="tool-request.md"/>
-      <input type="hidden" name="title" value={'[Tool request] ' + name.trim()}/>
+      {draft.agent && <WebMcpReview onCancel={close}><p>Check this draft before sharing it. Nothing has been sent.</p></WebMcpReview>}
+      {toolRequest && <input type="hidden" name="template" value="tool-request.md"/>}
+      {bug && <input type="hidden" name="labels" value="bug"/>}
+      <input type="hidden" name="title" value={prefix + name.trim()}/>
       <input type="hidden" name="body" value={body}/>
-      <label className="field">Tool name
-        <input data-autofocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder="PDF to Markdown"/>
+      <label className="field">{toolRequest ? 'Tool name' : 'Issue title'}
+        <input data-autofocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={toolRequest ? 'PDF to Markdown' : 'Summarize the issue'}/>
       </label>
-      <label className="field">What should it do?
-        <textarea required rows={4} maxLength={1000} value={task} onChange={e => setTask(e.target.value)} placeholder="Describe the input and the result you want."/>
+      <label className="field">{toolRequest ? 'What should it do?' : 'Description'}
+        <textarea required rows={4} maxLength={1000} value={task} onChange={e => setTask(e.target.value)} placeholder={toolRequest ? 'Describe the input and the result you want.' : 'Describe the issue.'}/>
       </label>
       <label className="field">Reference URL (optional)
         <input type="url" pattern="https?://.+" title="Enter an http or https URL" maxLength={500} value={reference} onChange={e => setReference(e.target.value)} placeholder="https://example.com"/>
@@ -507,7 +517,7 @@ function ToolRequest({ initialName, close }) {
       <p className="muted">Continue to GitHub to review and submit a public issue. A GitHub account is required. Leave out private information.</p>
       <div className="form-actions">
         <button className="btn accent" disabled={!name.trim() || !task.trim()}>Continue to GitHub <ArrowUpRight size={16}/></button>
-        <a className="btn" href={issues + '?q=is%3Aissue+label%3Atool-request'} target="_blank" rel="noopener noreferrer">View existing requests</a>
+        <a className="btn" href={toolRequest ? issues + '?q=is%3Aissue+label%3Atool-request' : issues} target="_blank" rel="noopener noreferrer">{toolRequest ? 'View existing requests' : 'View issues'}</a>
       </div>
     </form>
   </Dialog>;
