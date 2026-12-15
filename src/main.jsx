@@ -5,7 +5,7 @@ import {
   Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, BriefcaseBusiness, Calculator, ChevronRight,
   Clipboard, Clock3, Code2, Database, File, FileText, House, Image, Menu, Moon, Palette, Plus,
   Search, Settings, Shield, Star, Sun, Tv, Type, X, MessageCircle, PanelLeftClose, FolderOpen,
-  CodeXml, Coffee, Copy, PackageOpen, Layers3,
+  CodeXml, Coffee, Copy, PackageOpen, Layers3, Lightbulb, ArrowUpRight,
 } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource/ibm-plex-mono/400.css';
@@ -136,6 +136,12 @@ function App() {
   const [collapsed, setCollapsed] = useStored('sidebar-collapsed', false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [search, setSearch] = useState(false);
+  const [request, setRequest] = useState(null);
+  function requestTool(query = '') {
+    setSearch(false);
+    setMobileMenu(false);
+    setRequest(query.trim().slice(0, 100));
+  }
   const [pending, setPending] = useState([]);
   const [input, setInput] = useState([]);
   const [message, setMessage] = useState('');
@@ -168,6 +174,7 @@ function App() {
     const next = normalizeRoute(to);
     if (path !== next) window.history.pushState(null, '', base + next);
     setPath(next);
+    setRequest(null);
     setInput(files);
     setPending([]);
     setSearch(false);
@@ -175,7 +182,7 @@ function App() {
     scroll.current?.scrollTo(0, 0);
   }
   useEffect(() => {
-    const onPop = () => { setPath(routePath()); setInput([]); setSearch(false); setPending([]); };
+    const onPop = () => { setPath(routePath()); setRequest(null); setInput([]); setSearch(false); setPending([]); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -201,7 +208,7 @@ function App() {
   }
   function receive(files, keepTool = false) {
     const items = Array.from(files ?? []);
-    if (!items.length) return;
+    if (!items.length || request !== null) return;
     remember(items);
     if (keepTool && engine && (engine.fields?.some(field => field.type === 'file' || field.type === 'textarea') || engine.Component)) setInput(items);
     else setPending(items);
@@ -244,13 +251,14 @@ function App() {
   }
   useEffect(() => {
     function shortcuts(event) {
-      if (event.key === 'Escape') { setSearch(false); setPending([]); setMobileMenu(false); setPromptText(''); }
+      if (event.key === 'Escape') { setRequest(null); setSearch(false); setPending([]); setMobileMenu(false); setPromptText(''); }
+      if (request !== null) return;
       if (!event.metaKey && !event.ctrlKey) return;
       if (event.key.toLowerCase() === 'k') { event.preventDefault(); setSearch(open => !open); }
       if (event.key.toLowerCase() === 'o') { event.preventDefault(); picker.current?.click(); }
     }
     function onPaste(event) {
-      if (event.target.closest?.('textarea,input,[contenteditable="true"]')) return;
+      if (request !== null || event.target.closest?.('textarea,input,[contenteditable="true"]')) return;
       const files = event.clipboardData?.files;
       const value = event.clipboardData?.getData('text/plain');
       if (files?.length) receive(files, true);
@@ -296,6 +304,7 @@ function App() {
         </nav>
       </div>
       <nav className="sidebar-footer">
+        <button className="nav-link" title="Request a tool" aria-label="Request a tool" onClick={() => requestTool()}><Lightbulb size={17}/><span>Request a tool</span></button>
         {[['/about/', CodeXml, 'Open source'], ['/privacy/', Shield, 'Privacy'], ['/settings/', Settings, 'Settings']].map(([to, Icon, name]) =>
           <Link nav={nav} to={to} title={name} key={to} className={'nav-link' + (path === to ? ' current' : '')}><Icon size={17}/><span>{name}</span></Link>)}
       </nav>
@@ -326,17 +335,18 @@ function App() {
       <main id="main" ref={scroll} tabIndex={-1}>
         {path === '/' ? <Dashboard {...cardProps} enabled={enabled} history={history} favorites={favorites} picker={picker} paste={paste} copyAgentPrompt={copyAgentPrompt}/>
           : tool ? <ToolPage key={tool.slug} tool={tool} engine={engine} error={engineError} incoming={input} remember={remember} notify={setMessage} {...cardProps}/>
-          : category ? <CategoryPage key={category} name={category} {...cardProps}/>
+          : category ? <CategoryPage requestTool={requestTool} key={category} name={category} {...cardProps}/>
           : path === '/favorites/' ? <div className="shell"><h1>Favorites</h1>{favorites.length ? <div className="tool-grid">{favorites.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} {...cardProps}/>)}</div> : <Empty icon={Star} title="Pin your favorite tools" copy="Use a tool’s star button to save it here."/>}</div>
           : path === '/recent/' ? <div className="shell"><div className="section-title"><h1>Recent files</h1>{history.length > 0 && <button className="btn" onClick={() => setHistory([])}>Clear history</button>}</div><Recents history={history} /></div>
           : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section></div>
-          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>The public site uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure page views. The app removes query strings and fragments from reported page URLs. Tool inputs and outputs are never sent to analytics.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p><p>The browser saves up to one minute of visible use to remember when to show the support link.</p></div>
+          : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>When you choose Continue to GitHub, your tool request is sent to GitHub in the link address. It becomes public when you submit the issue there. Keep private details out of the form.</p><p>The public site uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure page views. The app removes query strings and fragments from reported page URLs. Tool inputs and outputs are never sent to analytics.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p><p>The browser saves up to one minute of visible use to remember when to show the support link.</p></div>
           : path === '/about/' ? <div className="shell narrow prose"><h1>{APP_NAME}</h1><p>An independent, MIT-licensed toolbox with {enabled} browser-local tools.</p><p><a href={SOURCE_URL} rel="noreferrer">Source and issue tracker</a></p>{import.meta.env.PROD && <p><a href={base + '/llms.txt'}>Guide for AI agents</a></p>}</div>
           : <div className="shell"><h1>Page not found</h1><Link className="btn" nav={nav} to="/"><ArrowLeft size={16}/> Return home</Link></div>}
       </main>
     </div>
     {dragging && <div className="drag-shade"><PackageOpen size={52}/> Drop files to open</div>}
-    {search && <SearchDialog close={() => setSearch(false)} nav={nav}/>}
+    {request !== null && <ToolRequest initialName={request} close={() => setRequest(null)}/>}
+    {search && <SearchDialog requestTool={requestTool} close={() => setSearch(false)} nav={nav}/>}
     {promptText && <Dialog close={() => setPromptText('')} title="Copy AI prompt">
       <p className="muted">Copy this text and paste it into your AI agent.</p>
       <textarea className="agent-prompt-text" aria-label="AI prompt" data-autofocus readOnly rows={8} value={promptText} onFocus={event => event.currentTarget.select()}/>
@@ -424,7 +434,7 @@ function ToolCard({ item, nav, isFavorite, toggle, compact }) {
     {!compact && <button className={'favorite icon bare' + (isFavorite(item.slug) ? ' saved' : '')} aria-label={(isFavorite(item.slug) ? 'Remove favorite ' : 'Add favorite ') + item.name} aria-pressed={isFavorite(item.slug)} onClick={() => toggle(item.slug)}><Star size={16}/></button>}
   </article>;
 }
-function CategoryPage({ name, ...props }) {
+function CategoryPage({ name, requestTool, ...props }) {
   const [query, setQuery] = useState('');
   const [label, desc, color] = categories[name];
   const items = byCategory[name].filter(item => matches(item, query));
@@ -433,7 +443,7 @@ function CategoryPage({ name, ...props }) {
     <div className="filters"><label className="search-field"><Search size={18}/><input aria-label={`Search ${label} tools`} placeholder={`Search ${label} tools`} type="search" value={query} onChange={e => setQuery(e.target.value)}/></label>
       <span className="eyebrow">{items.length} tools</span></div>
     <div className="tool-grid">{items.map(item => <ToolCard key={item.slug} item={item} {...props}/>)}</div>
-    {!items.length && <Empty icon={Search} title="No matching tools" copy="Try a different search term."/>}
+    {!items.length && <NoMatches query={query} requestTool={requestTool}/>}
   </div>;
 }
 function matches(item, query) {
@@ -454,7 +464,7 @@ function Dialog({ title, children, close }) {
     <section className="modal panel" role="dialog" aria-modal="true" aria-label={title} ref={box} onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); close(); }
       if (event.key !== 'Tab') return;
-      const focus = [...box.current.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], select:not(:disabled)')];
+      const focus = [...box.current.querySelectorAll('button:not(:disabled), input:not([type=hidden]):not(:disabled), textarea:not(:disabled), a[href], select:not(:disabled)')];
       const index = focus.indexOf(document.activeElement);
       if (event.shiftKey && index === 0) { event.preventDefault(); focus.at(-1)?.focus(); }
       if (!event.shiftKey && index === focus.length - 1) { event.preventDefault(); focus[0]?.focus(); }
@@ -464,7 +474,46 @@ function Dialog({ title, children, close }) {
     </section>
   </div>;
 }
-function SearchDialog({ close, nav }) {
+function NoMatches({ query, requestTool }) {
+  return <div className="empty">
+    <strong>No matching tools</strong>
+    <p>Try another search or tell us what you need.</p>
+    <button className="btn" onClick={() => requestTool(query)}><Lightbulb size={16}/> Request a tool</button>
+  </div>;
+}
+
+function ToolRequest({ initialName, close }) {
+  const [name, setName] = useState(initialName);
+  const [task, setTask] = useState('');
+  const [reference, setReference] = useState('');
+  const issues = SOURCE_URL + '/issues';
+  const body = '### What should it do?\n\n' + task.trim() +
+    (reference ? '\n\n### Reference URL\n\n' + reference.trim() : '');
+  return <Dialog title="Request a tool" close={close}>
+    <p className="muted">Describe a task you’d like to do in your browser.</p>
+    <form className="tool-request stack" action={issues + '/new'} method="get" target="_blank" rel="noopener noreferrer">
+      <input type="hidden" name="template" value="tool-request.md"/>
+      <input type="hidden" name="title" value={'[Tool request] ' + name.trim()}/>
+      <input type="hidden" name="body" value={body}/>
+      <label className="field">Tool name
+        <input data-autofocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder="PDF to Markdown"/>
+      </label>
+      <label className="field">What should it do?
+        <textarea required rows={4} maxLength={1000} value={task} onChange={e => setTask(e.target.value)} placeholder="Describe the input and the result you want."/>
+      </label>
+      <label className="field">Reference URL (optional)
+        <input type="url" pattern="https?://.+" title="Enter an http or https URL" maxLength={500} value={reference} onChange={e => setReference(e.target.value)} placeholder="https://example.com"/>
+      </label>
+      <p className="muted">Continue to GitHub to review and submit a public issue. A GitHub account is required. Leave out private information.</p>
+      <div className="form-actions">
+        <button className="btn accent" disabled={!name.trim() || !task.trim()}>Continue to GitHub <ArrowUpRight size={16}/></button>
+        <a className="btn" href={issues + '?q=is%3Aissue+label%3Atool-request'} target="_blank" rel="noopener noreferrer">View existing requests</a>
+      </div>
+    </form>
+  </Dialog>;
+}
+
+function SearchDialog({ close, nav, requestTool }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const options = (query.trim() ? allTools.filter(item => matches(item, query)).sort((a,b) => {
@@ -477,10 +526,9 @@ function SearchDialog({ close, nav }) {
         if (event.key === 'Enter' && options[active]) { event.preventDefault(); nav(toolUrl(options[active].slug)); }
         if (['ArrowDown','ArrowUp'].includes(event.key)) { event.preventDefault(); const next = Math.max(0, Math.min(options.length - 1, active + (event.key === 'ArrowDown' ? 1 : -1))); setActive(next); document.getElementById('search-result-' + next)?.scrollIntoView({ block: 'nearest' }); }
       }}/></label>
-    <div className="option-list">{options.map((item, index) => <Link id={'search-result-' + index} className={index === active ? 'highlighted' : ''} key={item.slug} nav={nav} to={toolUrl(item.slug)}>
+    {options.length ? <div className="option-list">{options.map((item, index) => <Link id={'search-result-' + index} className={index === active ? 'highlighted' : ''} key={item.slug} nav={nav} to={toolUrl(item.slug)}>
       <CategoryIcon name={item.category}/><span>{item.name}<small>{item.description}</small></span><ArrowRight size={15}/>
-    </Link>)}</div>
-    {!options.length && <p className="muted">No matching tools.</p>}
+    </Link>)}</div> : <NoMatches query={query} requestTool={requestTool}/>}
   </Dialog>;
 }
 

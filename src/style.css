@@ -423,3 +423,9 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; fo
   .deck-print > div > * { padding: 1.5rem; overflow-wrap: anywhere; }
   .deck-print span { border-left: 1px dashed; }
 }
+
+.sidebar-footer button.nav-link { width: 100%; background: transparent; }
+.modal > .empty, .tool-request { margin-top: 14px; overflow: auto; }
+.tool-request { padding: 4px; font-size: .88rem; }
+.tool-request .form-actions { flex-wrap: wrap; }
+.tool-request button:disabled { cursor: not-allowed; }
