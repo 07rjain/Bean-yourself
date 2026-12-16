@@ -1,3 +1,4 @@
+import { videoPrivacy } from './video-privacy.js';
 import { pngInspection } from './png-inspection.js';
 import { pngAlphaTool } from './png-alpha.js';
 import { apngTools } from './apng.js';
@@ -442,6 +443,7 @@ async function layeredPhoto(image, values) {
 }
 
 export const visual = {
+  'video-privacy-cleaner': videoPrivacy,
   'png-alpha-channel': pngAlphaTool,
   ...apngTools,
   ...personSegmentation,

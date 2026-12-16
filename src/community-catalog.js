@@ -191,6 +191,7 @@ const entries = {
     ['meeting-cost-calculator', 'Meeting Cost Calculator', 'Estimate meeting cost from duration, rate and number of participants'],
   ],
   media: [
+    ['video-privacy-cleaner', 'Video Privacy Cleaner', 'Remove audio, GPS, device details, dates and other video metadata without re-encoding. All removals default to on. Compare container tags before and after. Track names, subtitles and data tracks are always dropped.'],
     ['audio-to-mp3', 'Audio and Video to MP3', 'Encode audio or a supported video soundtrack as MP3'],
     ['audio-bpm-detector', 'Audio BPM Detector', 'Estimate tempo and the first beat from an audio recording'],
     ['audio-noise-gate', 'Audio Noise Gate', 'Reduce audio below a threshold while preserving its length'],

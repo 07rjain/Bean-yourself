@@ -37,6 +37,12 @@ Each build generates `robots.txt`, `sitemap.xml` and `llms.txt`. Vercel Web Anal
 - English OCR loads its recognition model and worker from the app's origin. PDF-to-Word exports selectable text in an editable document. PDF-to-PowerPoint exports page images. Workbook splitting exports sheet cells and types.
 - The person cutout tool runs the bundled MediaPipe selfie model in the browser. The cutout and 3D preview tools require WebGL 2.
 
+### Video Privacy Cleaner
+
+Select a local MP4, MOV, WebM or MKV. All five removal options default to enabled, including for WebMCP. To keep sound, set `remove_audio` to `false`. For selective cleanup, explicitly disable each category to retain. The tool copies compressed video packets and any retained audio into a new file, then reopens it to compare track counts and recognized tag names. It fails if it cannot copy a requested audio or video track. The output is assembled in browser memory.
+
+Track titles, subtitles, chapters and auxiliary data streams are omitted. Unrecognized or unsupported tags may be lost, and selective matching cannot identify personal data stored under arbitrary keys. Container headers, the new muxer name, data inside compressed streams, visible text and voices in retained audio can remain. Review the export before sharing it.
+
 ## WebMCP
 
 On desktop, use **Copy AI prompt** on the dashboard or a tool page, then paste the prompt into an agent such as Codex, Claude Code, OpenCode, or Antigravity. Add your task below the prompt, or paste it on its own and let the agent ask what you’d like to do. If the agent has a WebMCP-capable browser connector configured (such as `chrome-devtools-mcp` with `--categoryExperimentalWebmcp` and `--chromeArg=--enable-features=WebMCP`, or `--autoConnect` to a WebMCP-enabled Chrome with remote debugging on), it can open the site and call tools directly unless you ask for a specific browser or your existing profile. For ordinary tasks it can fall back to page controls if native WebMCP is unavailable. For native WebMCP tests it reports which capability is missing. File and device workflows depend on a browser session you can interact with.
@@ -62,6 +68,8 @@ Abhinav Jha’s original browser toolbox informed the tool inventory and workflo
 The HEIC decoder uses heic-to 1.6.7 and libheif. The MP3 encoder uses the breezystack distribution of lamejs 1.2.7. The upstream repositories provide source, LGPL-3.0 license text, and build instructions. [heic-to](https://github.com/hoppergee/heic-to) · [libheif](https://github.com/strukturag/libheif/tree/v1.23.7) · [lamejs distribution](https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7)
 
 The person cutout tool ships Google’s unmodified Apache-2.0 MediaPipe Selfie Segmenter model and the corresponding browser runtime. [Model sources and license](src/assets/person-segmentation/NOTICE.md)
+
+Video Privacy Cleaner bundles unmodified [Mediabunny 1.66.8 source](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) under the [Mozilla Public License 2.0](public/licenses/mediabunny.txt). The package includes its TypeScript source in `src/`.
 
 The Probability Distributions tool bundles [jStat](https://github.com/jstat/jstat) for local probability calculations. [MIT license](public/licenses/jstat.txt)
 

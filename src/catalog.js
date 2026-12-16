@@ -64,7 +64,10 @@ export function suggestions(file) {
   if (file.type.startsWith('audio/') || /\.(wav|mp3|ogg|flac|m4a)$/.test(name)) {
     return ['audio-trimmer', 'audio-converter', 'audio-waveform', 'file-inspector'];
   }
-  if (file.type.startsWith('video/') || /\.(mp4|webm|mov)$/.test(name)) {
+  if (/\.(mp4|m4v|webm|mov|mkv)$/.test(name) || ['video/mp4','video/quicktime','video/webm','video/x-matroska'].includes(file.type)) {
+    return ['video-privacy-cleaner', 'video-trimmer', 'video-to-gif', 'video-frames', 'file-inspector'];
+  }
+  if (file.type.startsWith('video/')) {
     return ['video-trimmer', 'video-to-gif', 'video-frames', 'file-inspector'];
   }
   if (name.endsWith('.zip')) return ['zip-browser', 'zip-tool', 'file-inspector'];

@@ -648,7 +648,16 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
       {engine.fields.map(field => <Field key={field.name} field={field} value={values[field.name]}
         change={value => { setValues(current => ({ ...current, [field.name]: value })); if (field.type === 'file' && value.length) remember(value); }}/>
       )}
-      <div className="form-actions"><button type="submit" className="btn accent" disabled={busy}>{busy ? 'Working…' : action} <ArrowRight size={16}/></button></div>
+      <div className="form-actions" style={{ flexWrap: 'wrap' }}>
+        <button type="submit" className="btn accent" disabled={busy}>{busy ? 'Working…' : action} <ArrowRight size={16}/></button>
+        {engine.preset && <button type="button" className="btn" disabled={busy} onClick={() => {
+          if (job.current) return;
+          const next = { ...values, ...engine.preset.values };
+          setValues(next);
+          setReviewNotice(false);
+          void process(next);
+        }}>{engine.preset.label}</button>}
+      </div>
     </form>
     <section className="panel stack result-panel" aria-live="polite">
       <div className="section-title"><h2>Result</h2><span className="eyebrow"><i/> Browser-local</span></div>
