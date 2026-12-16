@@ -6,6 +6,7 @@ export const changelog = [
     notes: [
       'Remove sound, location, dates and device tags from supported videos without re-encoding. Compare the original and exported metadata before sharing.',
       'Settings now keeps a history of new tools, improvements and fixes.',
+      'Contributor instructions now require a changelog update and coverage check before every push.',
     ],
     tools: ['video-privacy-cleaner'],
   },
