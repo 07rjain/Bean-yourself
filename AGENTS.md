@@ -23,6 +23,7 @@ This document defines how new tools and features must be added to this repositor
 4. **Build & static route generation:**
    - `npm run build` runs `vite build && node scripts/build-routes.js`, which generates static `dist/tools/<slug>/index.html`, `sitemap.xml`, `robots.txt`, and `llms.txt`.
    - Update `scripts/build-routes.js` (`llms.txt`) or `src/agent-prompt.js` only when agent discovery behavior or WebMCP connector guidance changes.
+5. **Update the Settings changelog** in `src/changelog.js` for user-facing changes. Add a plain-language note to the current UTC date or prepend a new day. Include new tool slugs exactly once, on their release date. Run `node --test qa/changelog.test.js` to check dates and coverage.
 
 ## 3. WebMCP Standards (Required for Every Tool)
 

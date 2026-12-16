@@ -12,6 +12,7 @@ import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './style.css';
 import { allTools, byCategory, categories, quickActions, suggestions, toolsBySlug, toolUrl } from './catalog.js';
+import { changelog } from './changelog.js';
 import { bytes } from './engines/common.js';
 import { loadEngine } from './engine-registry.js';
 import { APP_NAME, APP_SLUG, APP_TAGLINE, SITE_URL, SOURCE_URL } from './brand.js';
@@ -343,7 +344,9 @@ function App() {
           : category ? <CategoryPage requestTool={requestTool} key={category} name={category} {...cardProps}/>
           : path === '/favorites/' ? <div className="shell"><h1>Favorites</h1>{favorites.length ? <div className="tool-grid">{favorites.map(slug => toolsBySlug[slug] && <ToolCard key={slug} item={toolsBySlug[slug]} {...cardProps}/>)}</div> : <Empty icon={Star} title="Pin your favorite tools" copy="Use a tool’s star button to save it here."/>}</div>
           : path === '/recent/' ? <div className="shell"><div className="section-title"><h1>Recent files</h1>{history.length > 0 && <button className="btn" onClick={() => setHistory([])}>Clear history</button>}</div><Recents history={history} /></div>
-          : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section></div>
+          : path === '/settings/' ? <div className="shell narrow"><h1>Settings</h1><section className="panel stack"><label className="field"><span>Appearance</span><select value={theme} onChange={event => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></label><div><h2>Browser data</h2><p>Clear locally saved favorites and recent filenames.</p><button className="btn" onClick={() => { setFavorites([]); setHistory([]); setMessage('Local data cleared.'); }}>Clear local data</button></div></section>
+              <Changelog nav={nav}/>
+            </div>
           : path === '/privacy/' ? <div className="shell narrow prose"><h1>Privacy</h1><p>Tools process the files and text you provide inside your browser. The static host delivers the website and its code. File tools never upload your inputs or outputs. The HTTP Client contacts the destination you enter only when you enable and send a request.</p><p>When you choose Continue to GitHub, your issue draft is sent to GitHub in the link address. It becomes public when you submit the issue there. Keep private details out of the form.</p><p>The public site uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure page views. The app removes query strings and fragments from reported page URLs. Tool inputs and outputs are never sent to analytics.</p><p>When you use a browser agent, WebMCP shares tool responses with that agent. File contents, credentials and generated secrets stay in the workspace.</p><p>Favorites, display settings and recent file metadata are saved in this browser. You can clear them from <Link nav={nav} to="/settings/">Settings</Link>. Recent files record names and sizes. Reopening a file requires choosing it again.</p><p>The browser saves up to one minute of visible use to remember when to show the support link.</p></div>
           : path === '/about/' ? <div className="shell narrow prose"><h1>{APP_NAME}</h1><p>An independent, MIT-licensed toolbox with {enabled} browser-local tools.</p><p><a href={SOURCE_URL} rel="noreferrer">Source and issue tracker</a></p>{import.meta.env.PROD && <p><a href={base + '/llms.txt'}>Guide for AI agents</a></p>}</div>
           : <div className="shell"><h1>Page not found</h1><Link className="btn" nav={nav} to="/"><ArrowLeft size={16}/> Return home</Link></div>}
@@ -439,6 +442,35 @@ function ToolCard({ item, nav, isFavorite, toggle, compact }) {
     {!compact && <button className={'favorite icon bare' + (isFavorite(item.slug) ? ' saved' : '')} aria-label={(isFavorite(item.slug) ? 'Remove favorite ' : 'Add favorite ') + item.name} aria-pressed={isFavorite(item.slug)} onClick={() => toggle(item.slug)}><Star size={16}/></button>}
   </article>;
 }
+const releaseDate = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
+
+function Changelog({ nav }) {
+  const added = changelog.reduce((count, entry) => count + (entry.tools?.length ?? 0), 0);
+  return <section className="panel changelog" aria-labelledby="changelog-title">
+    <div className="section-title">
+      <h2 id="changelog-title">Changelog</h2>
+      <span className="badge">{allTools.length} tools</span>
+    </div>
+    <p className="muted">From {allTools.length - added} tools at launch to {allTools.length} today.</p>
+    {changelog.map(({ date, title, notes, tools = [] }) =>
+      <article key={date}>
+        <time className="eyebrow" dateTime={date}>{releaseDate.format(new Date(date))}</time>
+        <h3>{title}</h3>
+        {notes.map(note => <p key={note}>{note}</p>)}
+        {tools.length === 1 && <Link className="btn" nav={nav} to={toolUrl(tools[0])}>
+          {toolsBySlug[tools[0]].name} <ArrowRight size={15}/>
+        </Link>}
+        {tools.length > 1 && <details>
+          <summary>Explore {tools.length} new tools</summary>
+          <ul>{tools.map(slug => <li key={slug}>
+            <Link nav={nav} to={toolUrl(slug)}>{toolsBySlug[slug].name}</Link>
+          </li>)}</ul>
+        </details>}
+      </article>
+    )}
+  </section>;
+}
+
 function CategoryPage({ name, requestTool, ...props }) {
   const [query, setQuery] = useState('');
   const [label, desc, color] = categories[name];
