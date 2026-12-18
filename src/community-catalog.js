@@ -191,6 +191,8 @@ const entries = {
     ['meeting-cost-calculator', 'Meeting Cost Calculator', 'Estimate meeting cost from duration, rate and number of participants'],
   ],
   media: [
+    ['universal-video-converter', 'Universal Video Converter', 'Batch convert MP4, MOV, WebM, MKV and MPEG-TS videos locally. Remuxes compatible tracks losslessly without re-encoding, or transcodes with explicit codec, bitrate, resolution and frame-rate controls.'],
+    ['universal-audio-converter', 'Universal Audio Converter', 'Batch convert audio or extract video soundtracks to WAV, FLAC, MP3, M4A, OGG, AAC, WebM or MKA. Copies compatible streams losslessly and preserves sample rate and bit depth unless you change them.'],
     ['video-privacy-cleaner', 'Video Privacy Cleaner', 'Remove audio, GPS, device details, dates and other video metadata without re-encoding. All removals default to on. Compare container tags before and after. Track names, subtitles and data tracks are always dropped.'],
     ['audio-to-mp3', 'Audio and Video to MP3', 'Encode audio or a supported video soundtrack as MP3'],
     ['audio-bpm-detector', 'Audio BPM Detector', 'Estimate tempo and the first beat from an audio recording'],

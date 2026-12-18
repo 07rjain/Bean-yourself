@@ -1,6 +1,16 @@
 // One entry per UTC day, newest first. Only list slugs on the day they were added.
 export const changelog = [
   {
+    date: '2026-12-18',
+    title: 'Universal video and audio converters, plus lossless-first media tools',
+    notes: [
+      'Added Universal Video Converter and Universal Audio Converter for local batch conversion across MP4, MOV, WebM, MKV, MPEG-TS, WAV, FLAC, MP3, M4A, OGG, AAC and MKA, copying compatible streams losslessly when possible.',
+      'Updated existing video tools (trim, mute, rotate, replace audio, join, crop, resize, speed, burn subtitles and convert) to preserve your original container, resolution, frame rate and quality instead of re-encoding to low-bitrate WebM.',
+      'Updated existing audio tools to keep your original format, sample rate and bit depth by default, with high-quality resampling and lossless FLAC and 16/24/32-bit WAV encoding.',
+    ],
+    tools: ['universal-video-converter', 'universal-audio-converter'],
+  },
+  {
     date: '2026-12-16',
     title: 'Video privacy and a home for release notes',
     notes: [

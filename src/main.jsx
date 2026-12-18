@@ -671,7 +671,7 @@ function EngineForm({ tool, engine, incoming, remember, notify }) {
     return process(next, signal);
   });
 
-  const action = engine.action || (/^(image-convert|audio-converter|video-converter)$/.test(tool.slug) ? 'Convert' : tool.slug === 'pdf-merge' ? 'Merge PDF' : tool.slug === 'pdf-split' ? 'Split PDF' : tool.slug === 'pdf-compress' || tool.slug === 'image-compress' ? 'Compress' : /generator|zip-create/.test(tool.slug) ? 'Generate' : 'Run tool');
+  const action = engine.action || (/^(image-convert|audio-converter|video-converter|universal-audio-converter|universal-video-converter)$/.test(tool.slug) ? 'Convert' : tool.slug === 'pdf-merge' ? 'Merge PDF' : tool.slug === 'pdf-split' ? 'Split PDF' : tool.slug === 'pdf-compress' || tool.slug === 'image-compress' ? 'Compress' : /generator|zip-create/.test(tool.slug) ? 'Generate' : 'Run tool');
 
   return <div className="workspace-grid">
     <form className="panel stack" onSubmit={run}>

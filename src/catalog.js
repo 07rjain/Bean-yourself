@@ -28,6 +28,11 @@ const descriptions = {
   'json-flatten': 'Flatten nested JSON into dot-path keys or JSON Pointers.',
   'json-unflatten': 'Rebuild nested JSON from dot-path keys or JSON Pointers.',
   'unicode-inspector': 'Inspect code points, UTF-8 bytes, UTF-16 code units and character types.',
+  'audio-trimmer': 'Cut a section of audio while keeping the original format and quality unless you choose another',
+  'extract-audio': 'Extract a video soundtrack losslessly when possible, or save in your chosen audio format',
+  'video-trim': 'Cut a clip out of a video losslessly at keyframes or re-encode frame-accurately in the original format',
+  'mute-video': 'Remove audio from a video without re-encoding the video track',
+  'video-converter': 'Convert or losslessly remux video between MP4, WebM, MOV, MKV and MPEG-TS',
 };
 export const byCategory = Object.fromEntries(Object.entries(reference).map(([category, items]) =>
   [category, [...items, ...(communityCatalog[category] ?? [])].map(item =>
@@ -61,14 +66,14 @@ export function suggestions(file) {
   }
   if (/\.toml$/.test(name)) return ['toml-validator', 'toml-formatter', 'toml-to-json'];
   if (/\.(csv|tsv)$/.test(name)) return ['csv-studio', 'csv-cleaner', 'csv-to-json'];
-  if (file.type.startsWith('audio/') || /\.(wav|mp3|ogg|flac|m4a)$/.test(name)) {
-    return ['audio-trimmer', 'audio-converter', 'audio-waveform', 'file-inspector'];
+  if (file.type.startsWith('audio/') || /\.(wav|mp3|ogg|opus|flac|m4a|aac|mka)$/.test(name)) {
+    return ['universal-audio-converter', 'audio-trimmer', 'audio-converter', 'audio-waveform', 'file-inspector'];
   }
-  if (/\.(mp4|m4v|webm|mov|mkv)$/.test(name) || ['video/mp4','video/quicktime','video/webm','video/x-matroska'].includes(file.type)) {
-    return ['video-privacy-cleaner', 'video-trimmer', 'video-to-gif', 'video-frames', 'file-inspector'];
+  if (/\.(mp4|m4v|webm|mov|mkv|ts|m2ts|mts)$/.test(name) || ['video/mp4','video/quicktime','video/webm','video/x-matroska','video/mp2t'].includes(file.type)) {
+    return ['universal-video-converter', 'universal-audio-converter', 'video-privacy-cleaner', 'video-trim', 'video-to-gif', 'file-inspector'];
   }
   if (file.type.startsWith('video/')) {
-    return ['video-trimmer', 'video-to-gif', 'video-frames', 'file-inspector'];
+    return ['universal-video-converter', 'video-trim', 'video-to-gif', 'video-frames', 'file-inspector'];
   }
   if (name.endsWith('.zip')) return ['zip-browser', 'zip-tool', 'file-inspector'];
   if (/\.(tex|latex)$/.test(name)) return ['latex-editor', 'word-counter', 'text-cleaner'];
