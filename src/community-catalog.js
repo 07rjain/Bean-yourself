@@ -140,6 +140,9 @@ const entries = {
     ['latex-editor', 'LaTeX Editor', 'Write LaTeX documents and math equations, preview typeset output, and export HTML or PDF locally'],
   ],
   pdf: [
+    ['pdf-doc-signer', 'Interactive PDF Doc Signer', 'Draw, type or upload a signature and drag signatures, initials, dates, text and checkmarks directly onto PDF pages locally'],
+    ['pdf-digital-signer', 'Cryptographic PDF Digital Signer', 'Embed a tamper-evident PKCS#7 detached digital signature into a PDF using a locally generated X.509 certificate or your own PEM key'],
+    ['pdf-visual-redactor', 'Visual PDF Redactor', 'Draw redaction boxes on PDF pages or auto-detect emails, phones, SSNs and custom phrases, then permanently burn and flatten redacted pages'],
     ['pdf-watermark-remover', 'PDF Watermark Remover', 'Inspect and remove selected stamp and watermark annotations in your PDFs. Flattened marks stay intact.'],
     ['base64-to-pdf', 'Base64 to PDF', 'Decode Base64 text or a PDF data URL into a downloadable PDF'],
     ['pdf-verify-signatures', 'Verify PDF Digital Signatures', 'Check supported digital signatures against signed PDF bytes and report revision coverage'],
@@ -190,7 +193,14 @@ const entries = {
     ['debt-payoff-planner', 'Debt Payoff Planner', 'Compare debt snowball and avalanche schedules with a fixed monthly budget.'],
     ['meeting-cost-calculator', 'Meeting Cost Calculator', 'Estimate meeting cost from duration, rate and number of participants'],
   ],
+  files: [
+    ['document-viewer', 'Universal Document Viewer', 'View local DOCX, XLSX, PPTX, PDF, Markdown, CSV, HTML and text files in one private offline reader with search and text export'],
+    ['email-viewer', 'Email Viewer (EML & MBOX)', 'Inspect local .eml messages and .mbox archives offline, check SPF/DKIM/DMARC headers, view sandboxed HTML with remote pixels blocked, and save attachments'],
+    ['tar-browser', 'TAR & GZIP Archive Browser', 'Browse, preview, extract, or convert .tar, .tar.gz, .tgz and .gz archives locally in your browser'],
+  ],
   media: [
+    ['audio-equalizer', 'Audio Equalizer & Filter Studio', 'Shape audio with a 6-band equalizer, presets, high-pass rumble filter and low-pass filter while preserving your original format and bit depth'],
+    ['video-track-extractor', 'Video Track & Subtitle Extractor', 'Inspect video, multi-language audio and subtitle tracks inside MP4, MOV, MKV, WebM and MPEG-TS, and extract or keep selected tracks losslessly'],
     ['universal-video-converter', 'Universal Video Converter', 'Batch convert MP4, MOV, WebM, MKV and MPEG-TS videos locally. Remuxes compatible tracks losslessly without re-encoding, or transcodes with explicit codec, bitrate, resolution and frame-rate controls.'],
     ['universal-audio-converter', 'Universal Audio Converter', 'Batch convert audio or extract video soundtracks to WAV, FLAC, MP3, M4A, OGG, AAC, WebM or MKA. Copies compatible streams losslessly and preserves sample rate and bit depth unless you change them.'],
     ['video-privacy-cleaner', 'Video Privacy Cleaner', 'Remove audio, GPS, device details, dates and other video metadata without re-encoding. All removals default to on. Compare container tags before and after. Track names, subtitles and data tracks are always dropped.'],

@@ -43,6 +43,10 @@ const workspaces = {
   'pdf-presentation': () => import('./pdf-workspace.jsx').then(module => ({ Component: module.PdfReader })),
   'pdf-organizer': () => import('./pdf-workspace.jsx').then(module => ({ Component: module.PdfOrganizer })),
   'pdf-reorder': () => import('./pdf-workspace.jsx').then(module => ({ Component: module.PdfOrganizer })),
+  'pdf-doc-signer': () => import('./pdf-doc-signer.jsx').then(module => ({ Component: module.PdfDocSigner })),
+  'pdf-visual-redactor': () => import('./pdf-visual-redactor.jsx').then(module => ({ Component: module.PdfVisualRedactor })),
+  'document-viewer': () => import('./document-viewer.jsx').then(module => ({ Component: module.DocumentViewer })),
+  'email-viewer': () => import('./email-viewer.jsx').then(module => ({ Component: module.EmailViewer })),
 };
 
 export async function loadEngine(tool) {

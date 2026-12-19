@@ -1,5 +1,7 @@
 import { videoPrivacy } from './video-privacy.js';
 import { universalAudioConverter, universalVideoConverter } from './media-converters.js';
+import { EQ_PRESETS, runAudioEqualizer } from './audio-eq.js';
+import { inspectAndExtractVideoTracks } from './media-tracks.js';
 import {
   audioFormatKey,
   changeVideoSpeed,
@@ -2648,6 +2650,45 @@ visual['video-speed'] = {
       timeStretchAudio: changeTempo,
       signal,
     });
+  },
+};
+
+visual['audio-equalizer'] = {
+  fields: [
+    audioFiles(),
+    choice('preset', 'EQ preset', Object.keys(EQ_PRESETS)),
+    number('b60', 'Sub-bass 60 Hz (dB)', 0, -18, 18, 0.5),
+    number('b170', 'Bass 170 Hz (dB)', 0, -18, 18, 0.5),
+    number('b400', 'Low-mid 400 Hz (dB)', 0, -18, 18, 0.5),
+    number('b1000', 'Mid 1 kHz (dB)', 0, -18, 18, 0.5),
+    number('b3500', 'Presence 3.5 kHz (dB)', 0, -18, 18, 0.5),
+    number('b10000', 'Brilliance 10 kHz (dB)', 0, -18, 18, 0.5),
+    number('highPass', 'High-pass rumble cutoff (Hz, 0 = off)', 0, 0, 2000, 5),
+    number('lowPass', 'Low-pass hiss cutoff (Hz, 0 = off)', 0, 0, 22000, 50),
+    flag('preventClipping', 'Auto-prevent clipping', true),
+    audioOutputFormat,
+  ],
+  async run(values, { signal } = {}) {
+    const [file] = filesOrThrow(values.files);
+    return runAudioEqualizer(file, values, { signal });
+  },
+};
+
+visual['video-track-extractor'] = {
+  fields: [
+    videoFiles,
+    choice('action', 'Action', [
+      'Inspect all tracks',
+      'Extract audio track (lossless)',
+      'Extract video only (lossless)',
+      'Keep selected audio track only (lossless remux)',
+      'Extract subtitle track',
+    ]),
+    number('trackNumber', 'Track number (1-based)', 1, 1, 32, 1),
+  ],
+  async run(values, { signal } = {}) {
+    const [file] = filesOrThrow(values.files);
+    return inspectAndExtractVideoTracks(file, values, { signal });
   },
 };
 

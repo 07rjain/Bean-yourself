@@ -58,7 +58,16 @@ export function suggestions(file) {
     return ['photo-editor', 'image-object-remover', 'image-compress', 'image-convert', 'image-resize'];
   }
   if (name.endsWith('.pdf') || file.type === 'application/pdf') {
-    return ['pdf-viewer', 'pdf-editor', 'pdf-merge', 'pdf-split', 'pdf-compress', 'pdf-watermark-remover'];
+    return ['pdf-viewer', 'pdf-doc-signer', 'pdf-visual-redactor', 'pdf-digital-signer', 'document-viewer', 'pdf-merge', 'pdf-compress'];
+  }
+  if (/\.(docx|xlsx|pptx)$/.test(name)) {
+    return ['document-viewer', 'file-inspector'];
+  }
+  if (/\.(eml|mbox)$/.test(name) || file.type === 'message/rfc822') {
+    return ['email-viewer', 'file-inspector'];
+  }
+  if (/\.(tar|tgz|gz)$/.test(name)) {
+    return ['tar-browser', 'file-inspector'];
   }
   if (/\.(jsonl|ndjson)$/.test(name)) return ['jsonl-to-json', 'jsonl-to-csv', 'json-formatter'];
   if (/\.json$/.test(name) || file.type === 'application/json') {

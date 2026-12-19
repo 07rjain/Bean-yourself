@@ -1,6 +1,26 @@
 // One entry per UTC day, newest first. Only list slugs on the day they were added.
 export const changelog = [
   {
+    date: '2026-12-19',
+    title: 'Interactive PDF signing & redaction, offline document/email/TAR viewers, and pro media tools',
+    notes: [
+      'Added Interactive PDF Doc Signer for drawing, typing, or uploading signatures and placing fields directly on PDF pages, plus Cryptographic PDF Digital Signer for tamper-evident PKCS#7 signatures verified by Verify PDF Digital Signatures.',
+      'Added Visual PDF Redactor to draw redaction boxes or auto-mark emails, phones, SSNs, cards, and custom phrases before flattening and permanently destroying underlying text.',
+      'Added Universal Document Viewer (DOCX, XLSX, PPTX, PDF, Markdown, CSV, HTML, text), offline Email Viewer (.eml & .mbox with remote tracking pixels blocked), and TAR/GZIP Archive Browser.',
+      'Added Audio Equalizer & Filter Studio (6-band EQ, presets, high-pass/low-pass preserving original format and bit depth) and Video Track & Subtitle Extractor for lossless multi-track inspection and extraction.',
+    ],
+    tools: [
+      'pdf-doc-signer',
+      'pdf-digital-signer',
+      'pdf-visual-redactor',
+      'document-viewer',
+      'email-viewer',
+      'tar-browser',
+      'audio-equalizer',
+      'video-track-extractor',
+    ],
+  },
+  {
     date: '2026-12-18',
     title: 'Universal video and audio converters, plus lossless-first media tools',
     notes: [
