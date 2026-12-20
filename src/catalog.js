@@ -69,7 +69,16 @@ export function suggestions(file) {
   if (/\.(tar|tgz|gz)$/.test(name)) {
     return ['tar-browser', 'file-inspector'];
   }
-  if (/\.(jsonl|ndjson)$/.test(name)) return ['jsonl-to-json', 'jsonl-to-csv', 'json-formatter'];
+  if (/\.(ofx|qfx|qif|sta|mt940)$/.test(name)) return ['bank-statement-converter', 'file-inspector'];
+  if (name.endsWith('.ipynb')) return ['jupyter-notebook-converter', 'json-formatter'];
+  if (name.endsWith('.epub')) return ['epub-reader-converter', 'zip-browser'];
+  if (/\.(msg|tnef)$/.test(name) || name === 'winmail.dat') return ['msg-tnef-opener', 'file-inspector'];
+  if (/\.(dxf|gcode|gco|nc)$/.test(name)) return ['cad-gcode-inspector', 'file-inspector'];
+  if (/\.(dcm|dicom)$/.test(name)) return ['dicom-metadata-viewer', 'file-inspector'];
+  if (name.endsWith('.parquet')) return ['parquet-arrow-inspector', 'file-inspector'];
+  if (name.endsWith('.cube')) return ['image-lut-applier', 'file-inspector'];
+  if (/\.(gpx|geojson)$/.test(name)) return ['geojson-gpx-map-suite', 'gpx-to-geojson', 'geojson-validator'];
+  if (/\.(jsonl|ndjson)$/.test(name)) return ['llm-jsonl-dataset-toolkit', 'jsonl-to-json', 'jsonl-to-csv', 'json-formatter'];
   if (/\.json$/.test(name) || file.type === 'application/json') {
     return ['json-formatter', 'json-validator', 'json-to-csv'];
   }
@@ -85,7 +94,10 @@ export function suggestions(file) {
     return ['universal-video-converter', 'video-trim', 'video-to-gif', 'video-frames', 'file-inspector'];
   }
   if (name.endsWith('.zip')) return ['zip-browser', 'zip-tool', 'file-inspector'];
+  if (/\.(pem|crt|cer|der|csr)$/.test(name)) return ['x509-cert-decoder', 'pgp-message-tool', 'file-inspector'];
+  if (name.endsWith('.har')) return ['har-log-analyzer', 'json-formatter', 'file-inspector'];
+  if (/\.(env|ini)$/.test(name) || name === '.env') return ['env-config-validator', 'text-cleaner'];
   if (/\.(tex|latex)$/.test(name)) return ['latex-editor', 'word-counter', 'text-cleaner'];
-  if (/\.(txt|md|log)$/.test(name)) return ['word-counter', 'markdown-editor', 'text-cleaner'];
+  if (/\.(txt|md|log)$/.test(name)) return ['har-log-analyzer', 'word-counter', 'markdown-editor', 'text-cleaner'];
   return ['file-inspector', 'file-hash', 'zip-create', 'base64'];
 }
