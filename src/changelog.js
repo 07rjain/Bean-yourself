@@ -1,6 +1,16 @@
 // One entry per UTC day, newest first. Only list slugs on the day they were added.
 export const changelog = [
   {
+    date: '2026-12-21',
+    title: 'SEO, AEO, and AI Crawler Discovery Upgrade',
+    notes: [
+      'Updated robots.txt to explicitly welcome major search and AI crawlers (GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot, Google-Extended, Applebot-Extended, and others) while excluding local-only pages (/recent/, /favorites/, /settings/).',
+      'Enhanced sitemap.xml with lastmod dates, changefreq, priority, and entries for llms.txt, llms-full.txt, and tools.json.',
+      'Expanded llms.txt with FAQ and key privacy/WebMCP facts, and added full machine-readable catalogs at /llms-full.txt and /tools.json with <link rel="alternate"> discovery tags.',
+      'Upgraded pre-rendered static HTML and Schema.org JSON-LD (@graph with WebSite, Organization, SoftwareApplication, WebApplication, CollectionPage, ItemList, BreadcrumbList, and FAQPage) across all pages for search engines and AI answer engines.',
+    ],
+  },
+  {
     date: '2026-12-20',
     title: '55 New Browser-Local Tools across Security, Data/File Formats, PDF & Print, Media/Image, and Productivity',
     notes: [
